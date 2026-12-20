@@ -1,0 +1,1509 @@
+import React, { useState } from 'react';
+import {
+  addDoc,
+  collection,
+  doc,
+  serverTimestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import { KeyRound, Plus, Trash2, UploadCloud } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
+import {
+  ACADEMIC_YEARS,
+  AcademicStage,
+  AssignmentSubmission,
+  Course,
+  ExamQuestion,
+  ExamSubmission,
+  STAGE_GRADES,
+  STAGE_LABELS,
+  StudentAccountRecord,
+  UserProfile,
+  VALIDATION_LIMITS,
+} from '../types/platform';
+
+interface TeacherWorkspaceProps {
+  courses?: Course[];
+  assignmentSubmissions: AssignmentSubmission[];
+  examSubmissions: ExamSubmission[];
+  students: UserProfile[];
+  studentAccounts?: StudentAccountRecord[];
+  onRefresh: () => Promise<void>;
+  onOpenCurriculum?: () => void;
+}
+
+export function TeacherWorkspace({
+  courses = [],
+  assignmentSubmissions,
+  examSubmissions,
+  students,
+  studentAccounts = [],
+  onRefresh,
+  onOpenCurriculum,
+}: TeacherWorkspaceProps) {
+  const { user, profile, isAdmin, signInWithGoogle, createStudentAccount } = useAuth();
+  const canTeach = isAdmin || profile?.role === 'teacher';
+
+  const [tab, setTab] = useState<
+    'lecture' | 'assignment' | 'exam' | 'grading' | 'evaluate' | 'student_accounts'
+  >('lecture');
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Lecture form
+  const [lecTitle, setLecTitle] = useState('');
+  const [lecSubject, setLecSubject] = useState('');
+  const [lecCourseId, setLecCourseId] = useState('');
+  const [lecStage, setLecStage] = useState<AcademicStage>('high');
+  const [lecGrade, setLecGrade] = useState('الصف الثالث الثانوي');
+  const [lecYear, setLecYear] = useState<string>(ACADEMIC_YEARS[0]);
+  const [lecDuration, setLecDuration] = useState(40);
+  const [lecVideoUrl, setLecVideoUrl] = useState('');
+  const [lecAttachment, setLecAttachment] = useState('');
+  const [lecDesc, setLecDesc] = useState('');
+
+  // Assignment form
+  const [asgTitle, setAsgTitle] = useState('');
+  const [asgSubject, setAsgSubject] = useState('');
+  const [asgCourseId, setAsgCourseId] = useState('');
+  const [asgStage, setAsgStage] = useState<AcademicStage>('high');
+  const [asgGrade, setAsgGrade] = useState('الصف الثالث الثانوي');
+  const [asgYear, setAsgYear] = useState<string>(ACADEMIC_YEARS[0]);
+  const [asgDue, setAsgDue] = useState('2026-12-30');
+  const [asgMaxScore, setAsgMaxScore] = useState(20);
+  const [asgInstructions, setAsgInstructions] = useState('');
+
+  // Exam Builder form
+  const [examTitle, setExamTitle] = useState('');
+  const [examSubject, setExamSubject] = useState('');
+  const [examCourseId, setExamCourseId] = useState('');
+  const [examStage, setExamStage] = useState<AcademicStage>('high');
+  const [examGrade, setExamGrade] = useState('الصف الثالث الثانوي');
+  const [examYear, setExamYear] = useState<string>(ACADEMIC_YEARS[0]);
+  const [examDuration, setExamDuration] = useState(30);
+  const [questions, setQuestions] = useState<ExamQuestion[]>([
+    {
+      id: 'q_1',
+      type: 'mcq',
+      prompt: '',
+      points: 5,
+      options: ['', '', '', ''],
+      correctIndex: 0,
+    },
+  ]);
+
+  // Grading states
+  const [gradeInputs, setGradeInputs] = useState<Record<string, { score: string; feedback: string }>>({});
+  const [examGradeInputs, setExamGradeInputs] = useState<
+    Record<string, { finalScore: string; note: string }>
+  >({});
+
+  // Student Evaluation form
+  const [evalStudentId, setEvalStudentId] = useState('');
+  const [evalStudentName, setEvalStudentName] = useState('');
+  const [evalStage, setEvalStage] = useState<AcademicStage>('high');
+  const [evalSubject, setEvalSubject] = useState('');
+  const [evalScore, setEvalScore] = useState(90);
+  const [evalAttendance, setEvalAttendance] = useState(95);
+  const [evalBehavior, setEvalBehavior] = useState<
+    'excellent' | 'very_good' | 'good' | 'needs_support'
+  >('excellent');
+  const [evalPeriod, setEvalPeriod] = useState('التقييم الشهري');
+  const [evalNotes, setEvalNotes] = useState('');
+
+  // Student Code Issuance form
+  const [accCode, setAccCode] = useState('AFQ-2026-105');
+  const [accName, setAccName] = useState('');
+  const [accStage, setAccStage] = useState<AcademicStage>('high');
+  const [accGrade, setAccGrade] = useState(STAGE_GRADES.high[2]);
+  const [accYear, setAccYear] = useState<string>(ACADEMIC_YEARS[0]);
+  const [accPassword, setAccPassword] = useState('');
+  const [accAutoCourses, setAccAutoCourses] = useState(true);
+  const [accCourseIds, setAccCourseIds] = useState<string[]>([]);
+
+  if (!user || !profile) {
+    return (
+      <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
+        <h3 className="text-xl font-bold text-slate-900 font-display">ورشة المعلم والمحاضرات</h3>
+        <p className="text-sm text-slate-600">
+          يرجى تسجيل الدخول بحساب المعلم أو مدير النظام لرفع المحاضرات والواجبات وإعداد الامتحانات.
+        </p>
+        <button
+          type="button"
+          onClick={signInWithGoogle}
+          className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
+        >
+          تسجيل الدخول بحساب Google
+        </button>
+      </div>
+    );
+  }
+
+  if (!canTeach) {
+    return (
+      <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 text-sm text-amber-900">
+        هذه البوابة مخصصة للمعلمين ومدير النظام لرفع المحاضرات وإعداد الامتحانات وتقييم الطلاب.
+      </div>
+    );
+  }
+
+  const handlePublishLecture = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setStatusMsg(null);
+    setErrorMsg(null);
+    const chosenCourse = courses.find((c) => c.id === lecCourseId);
+    try {
+      await addDoc(collection(db, 'lectures'), {
+        title: clampText(lecTitle, VALIDATION_LIMITS.TITLE_MAX),
+        subject: clampText(lecSubject || chosenCourse?.title || '', VALIDATION_LIMITS.NAME_MAX),
+        ...(chosenCourse
+          ? {
+              courseId: chosenCourse.id,
+              courseTitle: clampText(chosenCourse.title, VALIDATION_LIMITS.TITLE_MAX),
+            }
+          : {}),
+        stage: lecStage,
+        gradeLevel: clampText(lecGrade, 60),
+        academicYear: clampText(lecYear, 32),
+        description: clampText(lecDesc, VALIDATION_LIMITS.DESC_MAX),
+        teacherId: user.uid,
+        teacherName: clampText(profile.displayName, VALIDATION_LIMITS.NAME_MAX),
+        ...(lecVideoUrl.trim() ? { videoUrl: clampText(lecVideoUrl, VALIDATION_LIMITS.URL_MAX) } : {}),
+        ...(lecAttachment.trim() ? { attachmentName: clampText(lecAttachment, 120) } : {}),
+        durationMinutes: Math.max(1, Number(lecDuration) || 30),
+        isPublished: true,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      setLecTitle('');
+      setLecSubject('');
+      setLecCourseId('');
+      setLecDesc('');
+      setLecVideoUrl('');
+      setLecAttachment('');
+      setStatusMsg('تم نشر المحاضرة وربطها بالمقرر والصف الدراسي بنجاح.');
+      await onRefresh();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'lectures');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePublishAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setStatusMsg(null);
+    setErrorMsg(null);
+    const chosenCourse = courses.find((c) => c.id === asgCourseId);
+    try {
+      await addDoc(collection(db, 'assignments'), {
+        title: clampText(asgTitle, VALIDATION_LIMITS.TITLE_MAX),
+        subject: clampText(asgSubject || chosenCourse?.title || '', VALIDATION_LIMITS.NAME_MAX),
+        ...(chosenCourse
+          ? {
+              courseId: chosenCourse.id,
+              courseTitle: clampText(chosenCourse.title, VALIDATION_LIMITS.TITLE_MAX),
+            }
+          : {}),
+        stage: asgStage,
+        gradeLevel: clampText(asgGrade, 60),
+        academicYear: clampText(asgYear, 32),
+        instructions: clampText(asgInstructions, 1500),
+        dueDate: clampText(asgDue, 40),
+        maxScore: Math.max(1, Number(asgMaxScore) || 20),
+        teacherId: user.uid,
+        teacherName: clampText(profile.displayName, VALIDATION_LIMITS.NAME_MAX),
+        isPublished: true,
+        createdAt: serverTimestamp(),
+      });
+      setAsgTitle('');
+      setAsgSubject('');
+      setAsgCourseId('');
+      setAsgInstructions('');
+      setStatusMsg('تم رفع الواجب وربطه بالمقرر والصف الدراسي بنجاح.');
+      await onRefresh();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'assignments');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addQuestion = (type: 'mcq' | 'text') => {
+    if (questions.length >= 30) return;
+    const id = `q_${Date.now()}_${questions.length + 1}`;
+    setQuestions((prev) => [
+      ...prev,
+      type === 'mcq'
+        ? {
+            id,
+            type: 'mcq',
+            prompt: '',
+            points: 5,
+            options: ['', '', '', ''],
+            correctIndex: 0,
+          }
+        : {
+            id,
+            type: 'text',
+            prompt: '',
+            points: 10,
+            keywords: [],
+            modelAnswer: '',
+          },
+    ]);
+  };
+
+  const handlePublishExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const validQuestions = questions.filter((q) => q.prompt.trim().length >= 3);
+    if (validQuestions.length === 0) return;
+
+    const totalPoints = validQuestions.reduce((acc, q) => acc + (Number(q.points) || 5), 0);
+    const chosenCourse = courses.find((c) => c.id === examCourseId);
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      await addDoc(collection(db, 'exams'), {
+        title: clampText(examTitle, VALIDATION_LIMITS.TITLE_MAX),
+        subject: clampText(examSubject || chosenCourse?.title || '', VALIDATION_LIMITS.NAME_MAX),
+        ...(chosenCourse
+          ? {
+              courseId: chosenCourse.id,
+              courseTitle: clampText(chosenCourse.title, VALIDATION_LIMITS.TITLE_MAX),
+            }
+          : {}),
+        stage: examStage,
+        gradeLevel: clampText(examGrade, 60),
+        academicYear: clampText(examYear, 32),
+        durationMinutes: Math.max(5, Number(examDuration) || 30),
+        totalPoints,
+        teacherId: user.uid,
+        teacherName: clampText(profile.displayName, VALIDATION_LIMITS.NAME_MAX),
+        questions: validQuestions,
+        isPublished: true,
+        createdAt: serverTimestamp(),
+      });
+      setExamTitle('');
+      setExamSubject('');
+      setExamCourseId('');
+      setQuestions([
+        {
+          id: 'q_1',
+          type: 'mcq',
+          prompt: '',
+          points: 5,
+          options: ['', '', '', ''],
+          correctIndex: 0,
+        },
+      ]);
+      setStatusMsg('تم تجهيز ونشر الامتحان الإلكتروني وربطه بالمقرر بنجاح.');
+      await onRefresh();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'exams');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGradeAssignment = async (sub: AssignmentSubmission) => {
+    const entry = gradeInputs[sub.id];
+    const score = Math.min(sub.maxScore, Math.max(0, Number(entry?.score ?? sub.score)));
+    setBusy(true);
+    try {
+      await updateDoc(doc(db, 'assignment_submissions', sub.id), {
+        status: 'graded',
+        score,
+        feedback: clampText(entry?.feedback || 'عمل جيد ومرتب', VALIDATION_LIMITS.NOTE_MAX),
+        gradedBy: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+      setStatusMsg(`تم اعتماد درجة الواجب للطالب ${sub.studentName}.`);
+      await onRefresh();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `assignment_submissions/${sub.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleReviewExam = async (sub: ExamSubmission) => {
+    const entry = examGradeInputs[sub.id];
+    const finalScore = Math.min(
+      sub.totalPoints,
+      Math.max(0, Number(entry?.finalScore ?? sub.finalScore)),
+    );
+    setBusy(true);
+    try {
+      await updateDoc(doc(db, 'exam_submissions', sub.id), {
+        answers: sub.answers,
+        finalScore,
+        status: 'reviewed',
+        teacherNote: clampText(entry?.note || 'تمت المراجعة والاعتماد', VALIDATION_LIMITS.NOTE_MAX),
+        updatedAt: serverTimestamp(),
+      });
+      setStatusMsg(`تم اعتماد التصحيح النهائي لامتحان ${sub.studentName}.`);
+      await onRefresh();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `exam_submissions/${sub.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePublishEvaluation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetStudentId = evalStudentId.trim() || user.uid;
+    const targetStudentName =
+      evalStudentName.trim() ||
+      students.find((s) => s.uid === targetStudentId)?.displayName ||
+      profile.displayName;
+
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      await addDoc(collection(db, 'student_evaluations'), {
+        studentId: targetStudentId,
+        studentName: clampText(targetStudentName, VALIDATION_LIMITS.NAME_MAX),
+        stage: evalStage,
+        subject: clampText(evalSubject, VALIDATION_LIMITS.NAME_MAX),
+        academicScore: Math.min(100, Math.max(0, Number(evalScore))),
+        behaviorRating: evalBehavior,
+        attendanceRate: Math.min(100, Math.max(0, Number(evalAttendance))),
+        teacherId: user.uid,
+        teacherName: clampText(profile.displayName, VALIDATION_LIMITS.NAME_MAX),
+        notes: clampText(evalNotes, 800),
+        periodLabel: clampText(evalPeriod, 60),
+        createdAt: serverTimestamp(),
+      });
+      setEvalSubject('');
+      setEvalNotes('');
+      setStatusMsg('تم تسجيل تقييم الطالب وإتاحته في بوابة ولي الأمر.');
+      await onRefresh();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.CREATE, 'student_evaluations');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateStudentCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setStatusMsg(null);
+    setErrorMsg(null);
+    const matchingYearCourses = courses
+      .filter(
+        (c) =>
+          c.isActive &&
+          c.stage === accStage &&
+          c.gradeLevel === accGrade &&
+          c.academicYear === accYear,
+      )
+      .map((c) => c.id);
+    const enrolledCourseIds = accAutoCourses ? matchingYearCourses : accCourseIds;
+
+    const res = await createStudentAccount({
+      studentCode: accCode,
+      displayName: accName,
+      stage: accStage,
+      gradeLevel: accGrade,
+      academicYear: accYear,
+      password: accPassword,
+      enrolledCourseIds,
+    });
+    if (!res.ok) {
+      setErrorMsg(res.error || 'تعذر إصدار كود الطالب.');
+    } else {
+      setStatusMsg(
+        `تم إصدار كود الطالب (${accCode.trim().toUpperCase()}) وربطه بـ (${accGrade} - ${enrolledCourseIds.length} مقرر) بنجاح.`,
+      );
+      setAccName('');
+      setAccPassword('');
+      await onRefresh();
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1">
+          {(
+            [
+              ['lecture', 'رفع محاضرة'],
+              ['assignment', 'إضافة واجب'],
+              ['exam', 'بناء امتحان (خيارات + نص)'],
+              ['grading', 'مراجعة التصحيح والواجبات'],
+              ['evaluate', 'تقييم الطلاب'],
+              ['student_accounts', 'أكواد وكلمات مرور الطلاب'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                setTab(id);
+                setErrorMsg(null);
+              }}
+              className={`px-3.5 py-2 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                tab === id
+                  ? 'bg-slate-900 text-white'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {onOpenCurriculum && (
+          <button
+            type="button"
+            onClick={onOpenCurriculum}
+            className="px-3.5 py-2 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 whitespace-nowrap shrink-0"
+          >
+            إدارة المقررات وتوزيع الأساتذة
+          </button>
+        )}
+      </div>
+
+      {statusMsg && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-900">
+          {statusMsg}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-sm text-red-900">
+          {errorMsg}
+        </div>
+      )}
+
+      {tab === 'lecture' && (
+        <form
+          onSubmit={handlePublishLecture}
+          className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+        >
+          <h3 className="text-lg font-bold text-slate-900 font-display">رفع محاضرة جديدة</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <input
+              type="text"
+              required
+              minLength={3}
+              value={lecTitle}
+              onChange={(e) => setLecTitle(e.target.value)}
+              placeholder="عنوان المحاضرة"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={lecSubject}
+              onChange={(e) => setLecSubject(e.target.value)}
+              placeholder="المادة الدراسية"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <select
+              value={lecStage}
+              onChange={(e) => {
+                const nextStage = e.target.value as AcademicStage;
+                setLecStage(nextStage);
+                setLecGrade(STAGE_GRADES[nextStage][0]);
+              }}
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="primary">{STAGE_LABELS.primary}</option>
+              <option value="middle">{STAGE_LABELS.middle}</option>
+              <option value="high">{STAGE_LABELS.high}</option>
+              <option value="university">{STAGE_LABELS.university}</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <select
+              value={lecGrade}
+              onChange={(e) => {
+                setLecGrade(e.target.value);
+                setLecCourseId('');
+              }}
+              aria-label="الصف الدراسي المستهدف للمحاضرة"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="كل الصفوف">كل صفوف المرحلة</option>
+              {STAGE_GRADES[lecStage].map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+            <select
+              value={lecYear}
+              onChange={(e) => setLecYear(e.target.value)}
+              aria-label="العام الدراسي"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            >
+              {ACADEMIC_YEARS.map((y) => (
+                <option key={y} value={y}>
+                  العام الدراسي {y}
+                </option>
+              ))}
+            </select>
+            <select
+              value={lecCourseId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setLecCourseId(nextId);
+                const found = courses.find((c) => c.id === nextId);
+                if (found) setLecSubject(found.title);
+              }}
+              aria-label="ربط المحاضرة بمقرر السنة"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="">ربط بمقرر من هذه السنة (اختياري)</option>
+              {courses
+                .filter(
+                  (c) =>
+                    c.isActive &&
+                    c.stage === lecStage &&
+                    (lecGrade === 'كل الصفوف' || c.gradeLevel === lecGrade),
+                )
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.code}) — {c.teacherName}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <input
+              type="number"
+              min={1}
+              max={600}
+              value={lecDuration}
+              onChange={(e) => setLecDuration(Number(e.target.value))}
+              placeholder="المدة بالدقائق"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            />
+            <input
+              type="url"
+              value={lecVideoUrl}
+              onChange={(e) => setLecVideoUrl(e.target.value)}
+              placeholder="رابط الفيديو التعليمي (اختياري)"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              value={lecAttachment}
+              onChange={(e) => setLecAttachment(e.target.value)}
+              placeholder="اسم المذكرة المرفقة (مثال: ملخص_1.pdf)"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+          </div>
+
+          <textarea
+            rows={4}
+            required
+            minLength={5}
+            value={lecDesc}
+            onChange={(e) => setLecDesc(e.target.value)}
+            placeholder="ملخص المحاضرة وأهداف التعلم..."
+            className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          />
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
+          >
+            <UploadCloud className="w-4 h-4" />
+            نشر المحاضرة
+          </button>
+        </form>
+      )}
+
+      {tab === 'assignment' && (
+        <form
+          onSubmit={handlePublishAssignment}
+          className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+        >
+          <h3 className="text-lg font-bold text-slate-900 font-display">رفع واجب منزلي جديد</h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <input
+              type="text"
+              required
+              minLength={3}
+              value={asgTitle}
+              onChange={(e) => setAsgTitle(e.target.value)}
+              placeholder="عنوان الواجب"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={asgSubject}
+              onChange={(e) => setAsgSubject(e.target.value)}
+              placeholder="المادة"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <select
+              value={asgStage}
+              onChange={(e) => {
+                const nextStage = e.target.value as AcademicStage;
+                setAsgStage(nextStage);
+                setAsgGrade(STAGE_GRADES[nextStage][0]);
+              }}
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="primary">{STAGE_LABELS.primary}</option>
+              <option value="middle">{STAGE_LABELS.middle}</option>
+              <option value="high">{STAGE_LABELS.high}</option>
+              <option value="university">{STAGE_LABELS.university}</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <select
+              value={asgGrade}
+              onChange={(e) => {
+                setAsgGrade(e.target.value);
+                setAsgCourseId('');
+              }}
+              aria-label="الصف الدراسي للواجب"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="كل الصفوف">كل صفوف المرحلة</option>
+              {STAGE_GRADES[asgStage].map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+            <select
+              value={asgYear}
+              onChange={(e) => setAsgYear(e.target.value)}
+              aria-label="العام الدراسي للواجب"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            >
+              {ACADEMIC_YEARS.map((y) => (
+                <option key={y} value={y}>
+                  العام الدراسي {y}
+                </option>
+              ))}
+            </select>
+            <select
+              value={asgCourseId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setAsgCourseId(nextId);
+                const found = courses.find((c) => c.id === nextId);
+                if (found) setAsgSubject(found.title);
+              }}
+              aria-label="ربط الواجب بمقرر السنة"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="">ربط بمقرر من هذه السنة (اختياري)</option>
+              {courses
+                .filter(
+                  (c) =>
+                    c.isActive &&
+                    c.stage === asgStage &&
+                    (asgGrade === 'كل الصفوف' || c.gradeLevel === asgGrade),
+                )
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.code}) — {c.teacherName}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <input
+              type="date"
+              required
+              value={asgDue}
+              onChange={(e) => setAsgDue(e.target.value)}
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            />
+            <input
+              type="number"
+              min={1}
+              max={1000}
+              value={asgMaxScore}
+              onChange={(e) => setAsgMaxScore(Number(e.target.value))}
+              placeholder="الدرجة القصوى"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            />
+          </div>
+          <textarea
+            rows={4}
+            required
+            minLength={5}
+            value={asgInstructions}
+            onChange={(e) => setAsgInstructions(e.target.value)}
+            placeholder="تعليمات الواجب ومعايير الحل..."
+            className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
+          >
+            نشر الواجب للطلاب
+          </button>
+        </form>
+      )}
+
+      {tab === 'exam' && (
+        <form
+          onSubmit={handlePublishExam}
+          className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-bold text-slate-900 font-display">
+                تجهيز وبناء امتحان أونلاين
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                يمكنك المزج بين أسئلة الاختيار من متعدد والأسئلة النصية المزودة بكلمات مفتاحية للتصحيح الإلكتروني.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => addQuestion('mcq')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-800 rounded-lg hover:bg-slate-200"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                إضافة سؤال اختيار
+              </button>
+              <button
+                type="button"
+                onClick={() => addQuestion('text')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                إضافة سؤال نصي
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <input
+              type="text"
+              required
+              minLength={3}
+              value={examTitle}
+              onChange={(e) => setExamTitle(e.target.value)}
+              placeholder="عنوان الامتحان"
+              className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={examSubject}
+              onChange={(e) => setExamSubject(e.target.value)}
+              placeholder="المادة"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={examStage}
+                onChange={(e) => {
+                  const nextStage = e.target.value as AcademicStage;
+                  setExamStage(nextStage);
+                  setExamGrade(STAGE_GRADES[nextStage][0]);
+                }}
+                className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+              >
+                <option value="primary">الابتدائية</option>
+                <option value="middle">المتوسطة</option>
+                <option value="high">الثانوية</option>
+                <option value="university">الجامعية</option>
+              </select>
+              <input
+                type="number"
+                min={5}
+                max={300}
+                value={examDuration}
+                onChange={(e) => setExamDuration(Number(e.target.value))}
+                placeholder="المدة (د)"
+                className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <select
+              value={examGrade}
+              onChange={(e) => {
+                setExamGrade(e.target.value);
+                setExamCourseId('');
+              }}
+              aria-label="الصف الدراسي للامتحان"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="كل الصفوف">كل صفوف المرحلة</option>
+              {STAGE_GRADES[examStage].map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+            <select
+              value={examYear}
+              onChange={(e) => setExamYear(e.target.value)}
+              aria-label="العام الدراسي للامتحان"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            >
+              {ACADEMIC_YEARS.map((y) => (
+                <option key={y} value={y}>
+                  العام الدراسي {y}
+                </option>
+              ))}
+            </select>
+            <select
+              value={examCourseId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setExamCourseId(nextId);
+                const found = courses.find((c) => c.id === nextId);
+                if (found) setExamSubject(found.title);
+              }}
+              aria-label="ربط الامتحان بمقرر السنة"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="">ربط بمقرر من هذه السنة (اختياري)</option>
+              {courses
+                .filter(
+                  (c) =>
+                    c.isActive &&
+                    c.stage === examStage &&
+                    (examGrade === 'كل الصفوف' || c.gradeLevel === examGrade),
+                )
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.code}) — {c.teacherName}
+                  </option>
+                ))}
+            </select>
+          </div>
+
+          <div className="space-y-4">
+            {questions.map((q, idx) => (
+              <div
+                key={q.id}
+                className="p-5 bg-slate-50 border border-slate-200 rounded-xl space-y-4"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs font-semibold text-sky-700">
+                    سؤال {idx + 1} · {q.type === 'mcq' ? 'اختيار من متعدد' : 'سؤال نصي / مقالي'}
+                  </span>
+                  <div className="flex items-center gap-3">
+                    <label className="text-xs text-slate-600 flex items-center gap-1.5">
+                      الدرجة:
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={q.points}
+                        onChange={(e) =>
+                          setQuestions((prev) =>
+                            prev.map((item) =>
+                              item.id === q.id
+                                ? { ...item, points: Number(e.target.value) || 5 }
+                                : item,
+                            ),
+                          )
+                        }
+                        className="w-16 p-1 text-xs bg-white border border-slate-200 rounded font-mono-nums"
+                      />
+                    </label>
+                    {questions.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setQuestions((prev) => prev.filter((item) => item.id !== q.id))
+                        }
+                        className="text-red-600 hover:text-red-800"
+                        aria-label="حذف السؤال"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  required
+                  value={q.prompt}
+                  onChange={(e) =>
+                    setQuestions((prev) =>
+                      prev.map((item) =>
+                        item.id === q.id ? { ...item, prompt: e.target.value } : item,
+                      ),
+                    )
+                  }
+                  placeholder="نص السؤال..."
+                  className="w-full p-2.5 text-sm bg-white border border-slate-200 rounded-lg"
+                />
+
+                {q.type === 'mcq' && q.options ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {q.options.map((opt, optIdx) => (
+                      <div key={optIdx} className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name={`correct_${q.id}`}
+                          checked={q.correctIndex === optIdx}
+                          onChange={() =>
+                            setQuestions((prev) =>
+                              prev.map((item) =>
+                                item.id === q.id ? { ...item, correctIndex: optIdx } : item,
+                              ),
+                            )
+                          }
+                          aria-label={`تحديد الخيار ${optIdx + 1} كإجابة صحيحة`}
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={opt}
+                          onChange={(e) =>
+                            setQuestions((prev) =>
+                              prev.map((item) => {
+                                if (item.id !== q.id || !item.options) return item;
+                                const nextOpts = [...item.options];
+                                nextOpts[optIdx] = e.target.value;
+                                return { ...item, options: nextOpts };
+                              }),
+                            )
+                          }
+                          placeholder={`الخيار ${optIdx + 1}`}
+                          className="w-full p-2 text-sm bg-white border border-slate-200 rounded-lg"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      value={(q.keywords || []).join('، ')}
+                      onChange={(e) =>
+                        setQuestions((prev) =>
+                          prev.map((item) =>
+                            item.id === q.id
+                              ? {
+                                  ...item,
+                                  keywords: e.target.value
+                                    .split(/[،,]/)
+                                    .map((s) => s.trim())
+                                    .filter(Boolean),
+                                }
+                              : item,
+                          ),
+                        )
+                      }
+                      placeholder="الكلمات المفتاحية للتصحيح الآلي (افصل بفاصلة)"
+                      className="p-2.5 text-sm bg-white border border-slate-200 rounded-lg"
+                    />
+                    <input
+                      type="text"
+                      value={q.modelAnswer || ''}
+                      onChange={(e) =>
+                        setQuestions((prev) =>
+                          prev.map((item) =>
+                            item.id === q.id ? { ...item, modelAnswer: e.target.value } : item,
+                          ),
+                        )
+                      }
+                      placeholder="الإجابة النموذجية للمراجعة"
+                      className="p-2.5 text-sm bg-white border border-slate-200 rounded-lg"
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
+          >
+            نشر الامتحان الإلكتروني
+          </button>
+        </form>
+      )}
+
+      {tab === 'grading' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Exam Submissions Review */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 font-display">
+              مراجعة الامتحانات المصححة إلكترونياً
+            </h3>
+            {examSubmissions.length === 0 ? (
+              <p className="text-sm text-slate-500">لا توجد تسليمات امتحانات بعد.</p>
+            ) : (
+              examSubmissions.map((sub) => {
+                const input = examGradeInputs[sub.id] || {
+                  finalScore: String(sub.finalScore),
+                  note: sub.teacherNote || '',
+                };
+                return (
+                  <div
+                    key={sub.id}
+                    className="p-4 border border-slate-200 rounded-lg space-y-3"
+                  >
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-bold text-slate-900">
+                        {sub.studentName} — {sub.examTitle}
+                      </span>
+                      <span className="font-mono-nums text-xs text-sky-700">
+                        آلي: {sub.autoScore} / {sub.totalPoints}
+                      </span>
+                    </div>
+                    {sub.answers
+                      .filter((a) => a.questionType === 'text')
+                      .map((ans) => (
+                        <div key={ans.questionId} className="text-xs bg-slate-50 p-2.5 rounded">
+                          <p className="font-semibold text-slate-700">{ans.prompt}</p>
+                          <p className="text-slate-600 mt-1">
+                            إجابة الطالب: {ans.textAnswer || '—'}
+                          </p>
+                        </div>
+                      ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={sub.totalPoints}
+                        step="0.5"
+                        value={input.finalScore}
+                        onChange={(e) =>
+                          setExamGradeInputs((prev) => ({
+                            ...prev,
+                            [sub.id]: { ...input, finalScore: e.target.value },
+                          }))
+                        }
+                        className="w-24 p-2 text-xs border border-slate-200 rounded font-mono-nums"
+                      />
+                      <input
+                        type="text"
+                        value={input.note}
+                        onChange={(e) =>
+                          setExamGradeInputs((prev) => ({
+                            ...prev,
+                            [sub.id]: { ...input, note: e.target.value },
+                          }))
+                        }
+                        placeholder="ملاحظة المعلم"
+                        className="flex-1 p-2 text-xs border border-slate-200 rounded"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy || sub.status === 'reviewed'}
+                        onClick={() => handleReviewExam(sub)}
+                        className="px-3 py-2 text-xs font-medium text-white bg-sky-700 rounded hover:bg-sky-800 disabled:opacity-50"
+                      >
+                        {sub.status === 'reviewed' ? 'معتمد' : 'اعتماد'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Assignment Submissions Grading */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 font-display">
+              تصحيح الواجبات المسلمة
+            </h3>
+            {assignmentSubmissions.length === 0 ? (
+              <p className="text-sm text-slate-500">لا توجد واجبات مسلمة للمراجعة بعد.</p>
+            ) : (
+              assignmentSubmissions.map((sub) => {
+                const input = gradeInputs[sub.id] || {
+                  score: String(sub.score || 0),
+                  feedback: sub.feedback || '',
+                };
+                return (
+                  <div
+                    key={sub.id}
+                    className="p-4 border border-slate-200 rounded-lg space-y-3"
+                  >
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-bold text-slate-900">
+                        {sub.studentName} — {sub.assignmentTitle}
+                      </span>
+                      <span className="font-mono-nums text-xs text-slate-500">
+                        من {sub.maxScore}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded">
+                      {sub.answerText}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="number"
+                        min={0}
+                        max={sub.maxScore}
+                        value={input.score}
+                        onChange={(e) =>
+                          setGradeInputs((prev) => ({
+                            ...prev,
+                            [sub.id]: { ...input, score: e.target.value },
+                          }))
+                        }
+                        className="w-24 p-2 text-xs border border-slate-200 rounded font-mono-nums"
+                      />
+                      <input
+                        type="text"
+                        value={input.feedback}
+                        onChange={(e) =>
+                          setGradeInputs((prev) => ({
+                            ...prev,
+                            [sub.id]: { ...input, feedback: e.target.value },
+                          }))
+                        }
+                        placeholder="توجيه المعلم"
+                        className="flex-1 p-2 text-xs border border-slate-200 rounded"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleGradeAssignment(sub)}
+                        className="px-3 py-2 text-xs font-medium text-white bg-emerald-700 rounded hover:bg-emerald-800"
+                      >
+                        رصد الدرجة
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'evaluate' && (
+        <form
+          onSubmit={handlePublishEvaluation}
+          className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+        >
+          <h3 className="text-lg font-bold text-slate-900 font-display">
+            إصدار تقييم دوري للطالب (يظهر للطالب وولي الأمر)
+          </h3>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <select
+              value={evalStudentId}
+              onChange={(e) => {
+                const chosen = students.find((s) => s.uid === e.target.value);
+                setEvalStudentId(e.target.value);
+                if (chosen) setEvalStudentName(chosen.displayName);
+              }}
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="">اختر طالباً مسجلاً (أو حسابك الحالي)</option>
+              {students.map((st) => (
+                <option key={st.uid} value={st.uid}>
+                  {st.displayName} ({st.studentCode})
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              required
+              value={evalStudentName}
+              onChange={(e) => setEvalStudentName(e.target.value)}
+              placeholder="اسم الطالب"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              required
+              value={evalSubject}
+              onChange={(e) => setEvalSubject(e.target.value)}
+              placeholder="المادة أو التخصص"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <select
+              value={evalStage}
+              onChange={(e) => setEvalStage(e.target.value as AcademicStage)}
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="primary">{STAGE_LABELS.primary}</option>
+              <option value="middle">{STAGE_LABELS.middle}</option>
+              <option value="high">{STAGE_LABELS.high}</option>
+              <option value="university">{STAGE_LABELS.university}</option>
+            </select>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={evalScore}
+              onChange={(e) => setEvalScore(Number(e.target.value))}
+              placeholder="التقدير الأكاديمي (%)"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            />
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={evalAttendance}
+              onChange={(e) => setEvalAttendance(Number(e.target.value))}
+              placeholder="نسبة الحضور (%)"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+            />
+            <select
+              value={evalBehavior}
+              onChange={(e) =>
+                setEvalBehavior(
+                  e.target.value as 'excellent' | 'very_good' | 'good' | 'needs_support',
+                )
+              }
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            >
+              <option value="excellent">سلوك ممتاز ومبادر</option>
+              <option value="very_good">جيد جداً ومنضبط</option>
+              <option value="good">جيد</option>
+              <option value="needs_support">يحتاج إلى متابعة</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <input
+              type="text"
+              required
+              value={evalPeriod}
+              onChange={(e) => setEvalPeriod(e.target.value)}
+              placeholder="الفترة (مثال: التقييم الشهري الثاني)"
+              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+            <input
+              type="text"
+              required
+              value={evalNotes}
+              onChange={(e) => setEvalNotes(e.target.value)}
+              placeholder="ملاحظات المعلم التفصيلية لولي الأمر"
+              className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
+          >
+            اعتماد التقييم وإرساله
+          </button>
+        </form>
+      )}
+
+      {tab === 'student_accounts' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form
+            onSubmit={handleCreateStudentCode}
+            className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-4"
+          >
+            <div className="flex items-center gap-2 text-slate-900">
+              <KeyRound className="w-5 h-5 text-sky-700" />
+              <h3 className="text-lg font-bold font-display">
+                إصدار كود وكلمة مرور للطالب
+              </h3>
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              تتيح هذه الأداة تخصيص كود دخول وكلمة مرور لكل طالب مرتبطة مباشرة بمرحلته وصفه وسنته
+              الدراسية.
+            </p>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input
+                type="text"
+                required
+                dir="ltr"
+                value={accCode}
+                onChange={(e) => setAccCode(e.target.value.toUpperCase())}
+                placeholder="AFQ-2026-105"
+                className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums text-left"
+              />
+              <input
+                type="password"
+                required
+                minLength={4}
+                dir="ltr"
+                value={accPassword}
+                onChange={(e) => setAccPassword(e.target.value)}
+                placeholder="كلمة المرور (4+ خانات)"
+                className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-left"
+              />
+            </div>
+
+            <input
+              type="text"
+              required
+              minLength={2}
+              value={accName}
+              onChange={(e) => setAccName(e.target.value)}
+              placeholder="اسم الطالب الكامل"
+              className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <select
+                value={accStage}
+                onChange={(e) => {
+                  const next = e.target.value as AcademicStage;
+                  setAccStage(next);
+                  setAccGrade(STAGE_GRADES[next][0]);
+                  setAccCourseIds([]);
+                }}
+                className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+              >
+                <option value="primary">{STAGE_LABELS.primary}</option>
+                <option value="middle">{STAGE_LABELS.middle}</option>
+                <option value="high">{STAGE_LABELS.high}</option>
+                <option value="university">{STAGE_LABELS.university}</option>
+              </select>
+              <select
+                value={accGrade}
+                onChange={(e) => {
+                  setAccGrade(e.target.value);
+                  setAccCourseIds([]);
+                }}
+                className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+              >
+                {STAGE_GRADES[accStage].map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={accYear}
+                onChange={(e) => setAccYear(e.target.value)}
+                className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+              >
+                {ACADEMIC_YEARS.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-slate-700">مقررات السنة الدراسية للطالب:</span>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={accAutoCourses}
+                    onChange={(e) => setAccAutoCourses(e.target.checked)}
+                  />
+                  <span>كل مقررات {accGrade} تلقائياً</span>
+                </label>
+              </div>
+              {!accAutoCourses && (
+                <div className="space-y-1.5 max-h-32 overflow-y-auto pt-1">
+                  {courses
+                    .filter(
+                      (c) =>
+                        c.isActive &&
+                        c.stage === accStage &&
+                        c.gradeLevel === accGrade &&
+                        c.academicYear === accYear,
+                    )
+                    .map((c) => (
+                      <label
+                        key={c.id}
+                        className="flex items-center justify-between gap-2 text-xs bg-white p-2 rounded border border-slate-200"
+                      >
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={accCourseIds.includes(c.id)}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setAccCourseIds((prev) => Array.from(new Set([...prev, c.id])));
+                              } else {
+                                setAccCourseIds((prev) => prev.filter((id) => id !== c.id));
+                              }
+                            }}
+                          />
+                          <span>{c.title}</span>
+                        </span>
+                        <span className="text-slate-500">{c.teacherName}</span>
+                      </label>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
+            >
+              {busy ? 'جاري الحفظ...' : 'إصدار وتفعيل حساب الطالب'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <h3 className="text-lg font-bold text-slate-900 font-display">
+              سجل أكواد الطلاب المسجلين ({studentAccounts.length})
+            </h3>
+            {studentAccounts.length === 0 ? (
+              <p className="text-sm text-slate-500">
+                لا توجد أكواد مخصصة مضافة بعد؛ تتوفر أيضاً الأكواد التجريبية (AFQ-2026-101 إلى
+                AFQ-2026-104) لجميع المراحل بكلمة مرور 123456.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-right">
+                  <thead className="border-b border-slate-200 text-xs text-slate-500">
+                    <tr>
+                      <th className="py-2.5 font-medium">الكود</th>
+                      <th className="py-2.5 font-medium">اسم الطالب</th>
+                      <th className="py-2.5 font-medium">المرحلة والصف</th>
+                      <th className="py-2.5 font-medium">العام الدراسي</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {studentAccounts.map((acc) => (
+                      <tr key={acc.id}>
+                        <td className="py-2.5 font-mono-nums font-semibold text-sky-700">
+                          {acc.studentCode}
+                        </td>
+                        <td className="py-2.5 font-medium text-slate-900">{acc.displayName}</td>
+                        <td className="py-2.5 text-xs text-slate-600">
+                          {STAGE_LABELS[acc.stage]} · {acc.gradeLevel}
+                        </td>
+                        <td className="py-2.5 font-mono-nums text-xs text-slate-500">
+                          {acc.academicYear}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
