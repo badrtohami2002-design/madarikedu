@@ -767,10 +767,13 @@ function PlatformShell() {
           <LearningLibraryPortal
             lectures={lectures}
             libraryItems={libraryItems}
+            courses={courses}
             stageFilter={stageFilter}
             setStageFilter={setStageFilter}
             gradeFilter={gradeFilter}
             setGradeFilter={setGradeFilter}
+            onRefresh={fetchAllData}
+            onOpenLogin={() => setLoginModalOpen(true)}
           />
         )}
 
