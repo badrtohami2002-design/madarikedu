@@ -17,6 +17,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import {
   ATTENDANCE_STATUS_LABELS,
@@ -33,7 +34,6 @@ import {
   HonorAward,
   Lecture,
   OnlineExam,
-  ROLE_LABELS,
   STAGE_LABELS,
   StaffAttendanceRecord,
   StageFilter,
@@ -92,6 +92,15 @@ export function StaffAndExcellencePortal({
   onRefresh,
 }: StaffAndExcellencePortalProps) {
   const { user, profile, isAdmin, signInWithGoogle } = useAuth();
+  const {
+    isEn,
+    tr,
+    stageLabel,
+    roleLabel,
+    attendanceStatusLabel,
+    verdictLabel,
+    awardCategoryLabel,
+  } = useLanguage();
   const canSupervise = isAdmin || profile?.role === 'supervisor';
 
   const [activeTab, setActiveTab] = useState<'attendance' | 'effectiveness' | 'honors'>(
@@ -441,7 +450,11 @@ export function StaffAndExcellencePortal({
       });
       setAttStaffName('');
       setAttNotes('');
-      setNotice(`تم تسجيل حالة الحضور لـ ${resolvedName} بنجاح.`);
+      setNotice(
+        isEn
+          ? `Attendance recorded for ${resolvedName}.`
+          : `تم تسجيل حالة الحضور لـ ${resolvedName} بنجاح.`,
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'staff_attendance');
@@ -460,7 +473,11 @@ export function StaffAndExcellencePortal({
         status: nextStatus,
         updatedAt: serverTimestamp(),
       });
-      setNotice(`تم تحديث حضور ${record.staffName} إلى ${ATTENDANCE_STATUS_LABELS[nextStatus]}.`);
+      setNotice(
+        isEn
+          ? `Updated attendance for ${record.staffName} to ${attendanceStatusLabel(nextStatus)}.`
+          : `تم تحديث حضور ${record.staffName} إلى ${attendanceStatusLabel(nextStatus)}.`,
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `staff_attendance/${record.id}`);
@@ -507,7 +524,9 @@ export function StaffAndExcellencePortal({
       setEvidenceSummary('');
       setSupervisorRecommendations('');
       setNotice(
-        `تم اعتماد تقرير فاعلية الأداء للمعلم ${resolvedName} بدرجة ${currentInspTotal}/100.`,
+        isEn
+          ? `Effectiveness report approved for ${resolvedName} (${currentInspTotal}/100).`
+          : `تم اعتماد تقرير فاعلية الأداء للمعلم ${resolvedName} بدرجة ${currentInspTotal}/100.`,
       );
       await onRefresh();
     } catch (err) {
@@ -555,8 +574,12 @@ export function StaffAndExcellencePortal({
       setReasonSummary('');
       setNotice(
         awardStatus === 'awarded'
-          ? `تم اعتماد وتكريم ${resolvedName} ضمن لوحة الشرف.`
-          : `تم تسجيل مقترح تكريم ${resolvedName} بنجاح.`,
+          ? isEn
+            ? `${resolvedName} approved and honored on the Honor Board.`
+            : `تم اعتماد وتكريم ${resolvedName} ضمن لوحة الشرف.`
+          : isEn
+            ? `Nomination saved for ${resolvedName}.`
+            : `تم تسجيل مقترح تكريم ${resolvedName} بنجاح.`,
       );
       await onRefresh();
     } catch (err) {
@@ -574,7 +597,11 @@ export function StaffAndExcellencePortal({
         isPublished: true,
         updatedAt: serverTimestamp(),
       });
-      setNotice(`تم اعتماد التكريم الرسمي لـ ${award.recipientName} ونشره في لوحة الشرف.`);
+      setNotice(
+        isEn
+          ? `Officially approved and published honor for ${award.recipientName}.`
+          : `تم اعتماد التكريم الرسمي لـ ${award.recipientName} ونشره في لوحة الشرف.`,
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `honor_awards/${award.id}`);
@@ -598,7 +625,11 @@ export function StaffAndExcellencePortal({
     setHonorTitle(title);
     setReasonSummary(reason);
     setAwardStatus('nominated');
-    setNotice(`تم تعبئة مقترح تكريم ${name} في النموذج أدناه للمراجعة والاعتماد.`);
+    setNotice(
+      isEn
+        ? `Nomination proposal for ${name} pre-filled below for review.`
+        : `تم تعبئة مقترح تكريم ${name} في النموذج أدناه للمراجعة والاعتماد.`,
+    );
   };
 
   const updateInspectionScore = (
@@ -617,14 +648,22 @@ export function StaffAndExcellencePortal({
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-sky-700">
-            الإشراف التربوي · شؤون الكادر · التميز المؤسسي
+            {tr(
+              'الإشراف التربوي · شؤون الكادر · التميز المؤسسي',
+              'Academic Supervision · Staff Affairs · Institutional Excellence',
+            )}
           </p>
           <h2 className="text-2xl font-bold text-slate-900 font-display">
-            إدارة الأساتذة والعاملين والمشرفين ومؤشرات الفاعلية والتكريم
+            {tr(
+              'إدارة الأساتذة والعاملين والمشرفين ومؤشرات الفاعلية والتكريم',
+              'Staff, Teachers & Supervisors Management, Effectiveness & Honors',
+            )}
           </h2>
           <p className="text-sm text-slate-600 max-w-3xl">
-            متابعة يومية لحضور وانصراف المعلمين والإداريين، وقياس أداء المعلم عبر شواهد المنصة
-            وتقارير المشرفين، بالإضافة إلى منظومة ترشيح وتكريم الطالب المثالي والمعلم المثالي.
+            {tr(
+              'متابعة يومية لحضور وانصراف المعلمين والإداريين، وقياس أداء المعلم عبر شواهد المنصة وتقارير المشرفين، بالإضافة إلى منظومة ترشيح وتكريم الطالب المثالي والمعلم المثالي.',
+              'Daily attendance tracking for teachers and staff, evidence-based teacher effectiveness reviews, and an honors board recognizing the Ideal Student and Ideal Teacher.',
+            )}
           </p>
         </div>
 
@@ -638,7 +677,7 @@ export function StaffAndExcellencePortal({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            الحضور والانصراف
+            {tr('الحضور والانصراف', 'Attendance')}
           </button>
           <button
             type="button"
@@ -649,7 +688,7 @@ export function StaffAndExcellencePortal({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            مراقبة الأداء والفاعلية
+            {tr('مراقبة الأداء والفاعلية', 'Effectiveness Reviews')}
           </button>
           <button
             type="button"
@@ -660,7 +699,7 @@ export function StaffAndExcellencePortal({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            الطالب والمعلم المثالي
+            {tr('الطالب والمعلم المثالي', 'Honors & Excellence')}
           </button>
         </div>
       </div>
@@ -668,49 +707,67 @@ export function StaffAndExcellencePortal({
       {/* 4-Column KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">نسبة حضور الكادر</p>
+          <p className="text-xs text-slate-500">
+            {tr('نسبة حضور الكادر', 'Staff Attendance Rate')}
+          </p>
           <p className="text-2xl font-bold text-emerald-700 mt-1 font-mono-nums">
             {kpis.attendancePct}%
           </p>
           <p className="text-xs text-slate-500 mt-1 font-mono-nums">
-            {kpis.presentCount} من {kpis.totalAtt} سجل حضور
+            {isEn
+              ? `${kpis.presentCount} of ${kpis.totalAtt} records`
+              : `${kpis.presentCount} من ${kpis.totalAtt} سجل حضور`}
           </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">متوسط فاعلية الأساتذة</p>
+          <p className="text-xs text-slate-500">
+            {tr('متوسط فاعلية الأساتذة', 'Avg Teacher Effectiveness')}
+          </p>
           <p className="text-2xl font-bold text-sky-700 mt-1 font-mono-nums">
             {kpis.avgEffectiveness} / 100
           </p>
-          <p className="text-xs text-slate-500 mt-1">وفق مؤشر الأداء الخماسي</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {tr('وفق مؤشر الأداء الخماسي', 'Based on 5-criteria index')}
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">تقارير الإشراف التربوي</p>
+          <p className="text-xs text-slate-500">
+            {tr('تقارير الإشراف التربوي', 'Supervision Reports')}
+          </p>
           <p className="text-2xl font-bold text-slate-900 mt-1 font-mono-nums">
             {kpis.inspectionsCount}
           </p>
-          <p className="text-xs text-slate-500 mt-1">زيارات وتدقيق رقمي معتمد</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {tr('زيارات وتدقيق رقمي معتمد', 'Approved visits & digital audits')}
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">تكريمات لوحة الشرف</p>
+          <p className="text-xs text-slate-500">
+            {tr('تكريمات لوحة الشرف', 'Honor Board Awards')}
+          </p>
           <p className="text-2xl font-bold text-amber-700 mt-1 font-mono-nums">
             {kpis.awardedCount} / {kpis.totalHonors}
           </p>
-          <p className="text-xs text-slate-500 mt-1">معتمد ومقترح للتكريم</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {tr('معتمد ومقترح للتكريم', 'Approved & nominated')}
+          </p>
         </div>
       </div>
 
       {!user && (
         <div className="bg-sky-50 border border-sky-200 rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
           <p className="text-sm text-sky-950">
-            تعرض المنصة نماذج إدارية وإشرافية جاهزة. سجّل الدخول بحساب المشرف التربوي أو مدير
-            النظام لتسجيل الحضور وإصدار تقارير الفاعلية واعتماد لوحة الشرف.
+            {tr(
+              'تعرض المنصة نماذج إدارية وإشرافية جاهزة. سجّل الدخول بحساب المشرف التربوي أو مدير النظام لتسجيل الحضور وإصدار تقارير الفاعلية واعتماد لوحة الشرف.',
+              'Sample administrative and supervisory records are shown. Sign in as a supervisor or admin to record attendance, submit effectiveness reviews, and approve honors.',
+            )}
           </p>
           <button
             type="button"
             onClick={signInWithGoogle}
             className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 whitespace-nowrap shrink-0"
           >
-            تسجيل الدخول بحساب Google
+            {tr('تسجيل الدخول بحساب Google', 'Sign In with Google')}
           </button>
         </div>
       )}
@@ -732,7 +789,10 @@ export function StaffAndExcellencePortal({
               <div className="flex items-center gap-2">
                 <UserCheck className="w-5 h-5 text-sky-700" />
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  تسجيل حضور وانصراف الأساتذة والمشرفين والعاملين
+                  {tr(
+                    'تسجيل حضور وانصراف الأساتذة والمشرفين والعاملين',
+                    'Record Attendance for Teachers, Supervisors & Staff',
+                  )}
                 </h3>
               </div>
 
@@ -758,10 +818,12 @@ export function StaffAndExcellencePortal({
                   }}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="">اختر من الكادر المسجل (أو أدخل يدوياً)</option>
+                  <option value="">
+                    {tr('اختر من الكادر المسجل (أو أدخل يدوياً)', 'Select staff (or type manually)')}
+                  </option>
                   {staffUsers.map((u) => (
                     <option key={u.uid} value={u.uid}>
-                      {u.displayName} ({ROLE_LABELS[u.role]})
+                      {u.displayName} ({roleLabel(u.role)})
                     </option>
                   ))}
                 </select>
@@ -773,7 +835,7 @@ export function StaffAndExcellencePortal({
                   maxLength={80}
                   value={attStaffName}
                   onChange={(e) => setAttStaffName(e.target.value)}
-                  placeholder="الاسم الكامل للأستاذ أو الموظف"
+                  placeholder={tr('الاسم الكامل للأستاذ أو الموظف', 'Full name of teacher or staff')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
 
@@ -786,7 +848,7 @@ export function StaffAndExcellencePortal({
                 >
                   {STAFF_ROLE_OPTIONS.map((roleKey) => (
                     <option key={roleKey} value={roleKey}>
-                      {ROLE_LABELS[roleKey]}
+                      {roleLabel(roleKey)}
                     </option>
                   ))}
                 </select>
@@ -798,7 +860,7 @@ export function StaffAndExcellencePortal({
                   maxLength={80}
                   value={attDepartment}
                   onChange={(e) => setAttDepartment(e.target.value)}
-                  placeholder="القسم أو التخصص"
+                  placeholder={tr('القسم أو التخصص', 'Department or specialty')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
               </div>
@@ -819,7 +881,7 @@ export function StaffAndExcellencePortal({
                 >
                   {(Object.keys(ATTENDANCE_STATUS_LABELS) as AttendanceStatus[]).map((k) => (
                     <option key={k} value={k}>
-                      {ATTENDANCE_STATUS_LABELS[k]}
+                      {attendanceStatusLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -829,7 +891,7 @@ export function StaffAndExcellencePortal({
                   maxLength={16}
                   value={attCheckIn}
                   onChange={(e) => setAttCheckIn(e.target.value)}
-                  placeholder="وقت الحضور (مثال: 07:30)"
+                  placeholder={tr('وقت الحضور (مثال: 07:30)', 'Check-in time (e.g., 07:30)')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
                 />
 
@@ -838,7 +900,7 @@ export function StaffAndExcellencePortal({
                   maxLength={16}
                   value={attCheckOut}
                   onChange={(e) => setAttCheckOut(e.target.value)}
-                  placeholder="وقت الانصراف (مثال: 14:00)"
+                  placeholder={tr('وقت الانصراف (مثال: 14:00)', 'Check-out time (e.g., 14:00)')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
                 />
               </div>
@@ -849,7 +911,10 @@ export function StaffAndExcellencePortal({
                   maxLength={400}
                   value={attNotes}
                   onChange={(e) => setAttNotes(e.target.value)}
-                  placeholder="ملاحظات الإشراف (مثال: إكمال جدول الحصص، تغطية حصة احتياط، إذن رسمي...)"
+                  placeholder={tr(
+                    'ملاحظات الإشراف (مثال: إكمال جدول الحصص، تغطية حصة احتياط، إذن رسمي...)',
+                    'Supervisor notes (e.g., completed schedule, cover class, excused leave...)',
+                  )}
                   className="flex-1 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <button
@@ -857,7 +922,9 @@ export function StaffAndExcellencePortal({
                   disabled={busy}
                   className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 whitespace-nowrap shrink-0 disabled:opacity-60"
                 >
-                  {busy ? 'جاري الحفظ...' : 'اعتماد سجل الحضور'}
+                  {busy
+                    ? tr('جاري الحفظ...', 'Saving...')
+                    : tr('اعتماد سجل الحضور', 'Save Attendance Record')}
                 </button>
               </div>
             </form>
@@ -868,10 +935,16 @@ export function StaffAndExcellencePortal({
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  سجل حضور الأساتذة والمشرفين والعاملين
+                  {tr(
+                    'سجل حضور الأساتذة والمشرفين والعاملين',
+                    'Teachers, Supervisors & Staff Attendance Log',
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  توثيق يومي لأوقات الدخول والانصراف والالتزام المؤسسي.
+                  {tr(
+                    'توثيق يومي لأوقات الدخول والانصراف والالتزام المؤسسي.',
+                    'Daily log of check-in/check-out times and attendance compliance.',
+                  )}
                 </p>
               </div>
 
@@ -880,7 +953,7 @@ export function StaffAndExcellencePortal({
                   type="search"
                   value={attSearch}
                   onChange={(e) => setAttSearch(e.target.value)}
-                  placeholder="بحث بالاسم أو القسم..."
+                  placeholder={tr('بحث بالاسم أو القسم...', 'Search name or department...')}
                   className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <select
@@ -892,10 +965,10 @@ export function StaffAndExcellencePortal({
                   }
                   className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="all">كل الفئات الوظيفية</option>
+                  <option value="all">{tr('كل الفئات الوظيفية', 'All Roles')}</option>
                   {STAFF_ROLE_OPTIONS.map((roleKey) => (
                     <option key={roleKey} value={roleKey}>
-                      {ROLE_LABELS[roleKey]}
+                      {roleLabel(roleKey)}
                     </option>
                   ))}
                 </select>
@@ -906,10 +979,10 @@ export function StaffAndExcellencePortal({
                   }
                   className="px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="all">كل الحالات</option>
+                  <option value="all">{tr('كل الحالات', 'All Statuses')}</option>
                   {(Object.keys(ATTENDANCE_STATUS_LABELS) as AttendanceStatus[]).map((k) => (
                     <option key={k} value={k}>
-                      {ATTENDANCE_STATUS_LABELS[k]}
+                      {attendanceStatusLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -918,20 +991,27 @@ export function StaffAndExcellencePortal({
 
             {filteredAttendance.length === 0 ? (
               <div className="py-10 text-center text-sm text-slate-500">
-                لا توجد سجلات حضور مطابقة للتصفية المحددة.
+                {tr(
+                  'لا توجد سجلات حضور مطابقة للتصفية المحددة.',
+                  'No attendance records match the current filters.',
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-right">
+                <table className={`w-full text-sm ${isEn ? 'text-left' : 'text-right'}`}>
                   <thead className="border-b border-slate-200 text-xs text-slate-500">
                     <tr>
-                      <th className="py-3 font-medium">الاسم والفئة</th>
-                      <th className="py-3 font-medium">القسم</th>
-                      <th className="py-3 font-medium">التاريخ</th>
-                      <th className="py-3 font-medium">الدخول / الانصراف</th>
-                      <th className="py-3 font-medium">الحالة</th>
-                      <th className="py-3 font-medium">ملاحظات المشرف</th>
-                      {canSupervise && <th className="py-3 font-medium">تعديل سريع</th>}
+                      <th className="py-3 font-medium">{tr('الاسم والفئة', 'Name & Role')}</th>
+                      <th className="py-3 font-medium">{tr('القسم', 'Department')}</th>
+                      <th className="py-3 font-medium">{tr('التاريخ', 'Date')}</th>
+                      <th className="py-3 font-medium">{tr('الدخول / الانصراف', 'In / Out')}</th>
+                      <th className="py-3 font-medium">{tr('الحالة', 'Status')}</th>
+                      <th className="py-3 font-medium">
+                        {tr('ملاحظات المشرف', 'Supervisor Notes')}
+                      </th>
+                      {canSupervise && (
+                        <th className="py-3 font-medium">{tr('تعديل سريع', 'Quick Update')}</th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -939,7 +1019,7 @@ export function StaffAndExcellencePortal({
                       <tr key={rec.id} className="hover:bg-slate-50/70">
                         <td className="py-3">
                           <p className="font-semibold text-slate-900">{rec.staffName}</p>
-                          <p className="text-xs text-slate-500">{ROLE_LABELS[rec.staffRole]}</p>
+                          <p className="text-xs text-slate-500">{roleLabel(rec.staffRole)}</p>
                         </td>
                         <td className="py-3 text-xs text-slate-600">{rec.department}</td>
                         <td className="py-3 text-xs text-slate-700 font-mono-nums">{rec.date}</td>
@@ -950,35 +1030,39 @@ export function StaffAndExcellencePortal({
                           {rec.status === 'present' && (
                             <span className="inline-flex items-center gap-1.5 text-emerald-700">
                               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                              {ATTENDANCE_STATUS_LABELS[rec.status]}
+                              {attendanceStatusLabel(rec.status)}
                             </span>
                           )}
                           {rec.status === 'late' && (
                             <span className="inline-flex items-center gap-1.5 text-amber-700">
                               <Clock className="w-3.5 h-3.5 shrink-0" />
-                              {ATTENDANCE_STATUS_LABELS[rec.status]}
+                              {attendanceStatusLabel(rec.status)}
                             </span>
                           )}
                           {rec.status === 'excused' && (
                             <span className="inline-flex items-center gap-1.5 text-sky-700">
                               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                              {ATTENDANCE_STATUS_LABELS[rec.status]}
+                              {attendanceStatusLabel(rec.status)}
                             </span>
                           )}
                           {rec.status === 'absent' && (
                             <span className="inline-flex items-center gap-1.5 text-red-700">
                               <XCircle className="w-3.5 h-3.5 shrink-0" />
-                              {ATTENDANCE_STATUS_LABELS[rec.status]}
+                              {attendanceStatusLabel(rec.status)}
                             </span>
                           )}
                         </td>
                         <td className="py-3 text-xs text-slate-600 max-w-xs">
-                          {rec.notes || 'لا توجد ملاحظات'}
+                          {rec.notes || tr('لا توجد ملاحظات', 'No notes')}
                         </td>
                         {canSupervise && (
                           <td className="py-3">
                             <select
-                              aria-label={`تغيير حالة حضور ${rec.staffName}`}
+                              aria-label={
+                                isEn
+                                  ? `Change attendance status for ${rec.staffName}`
+                                  : `تغيير حالة حضور ${rec.staffName}`
+                              }
                               value={rec.status}
                               onChange={(e) =>
                                 handleQuickAttendanceUpdate(
@@ -991,7 +1075,7 @@ export function StaffAndExcellencePortal({
                               {(Object.keys(ATTENDANCE_STATUS_LABELS) as AttendanceStatus[]).map(
                                 (k) => (
                                   <option key={k} value={k}>
-                                    {ATTENDANCE_STATUS_LABELS[k]}
+                                    {attendanceStatusLabel(k)}
                                   </option>
                                 ),
                               )}
@@ -1015,29 +1099,46 @@ export function StaffAndExcellencePortal({
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
             <div className="space-y-1">
               <p className="text-xs font-medium text-sky-700">
-                آلية التحقق الموضوعي من أداء الأستاذ لدوره
+                {tr(
+                  'آلية التحقق الموضوعي من أداء الأستاذ لدوره',
+                  'Objective Teacher Performance Verification',
+                )}
               </p>
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                لوحة شواهد فاعلية المعلم (الربط المباشر مع المحاضرات والاختبارات والحضور)
+                {tr(
+                  'لوحة شواهد فاعلية المعلم (الربط المباشر مع المحاضرات والاختبارات والحضور)',
+                  'Teacher Effectiveness Evidence Board (Lectures, Exams & Attendance)',
+                )}
               </h3>
               <p className="text-xs text-slate-600">
-                للتأكد من أن الأستاذ أدى دوره بفاعلية، تقيس المنصة مخرجاته الفعلية (رفع المحاضرات،
-                إنتاج البث والبودكاست، إعداد الواجبات والاختبارات، انتظام التصحيح، والتزام
-                الحضور) إلى جانب الزيارة الإشرافية.
+                {tr(
+                  'للتأكد من أن الأستاذ أدى دوره بفاعلية، تقيس المنصة مخرجاته الفعلية (رفع المحاضرات، إنتاج البث والبودكاست، إعداد الواجبات والاختبارات، انتظام التصحيح، والتزام الحضور) إلى جانب الزيارة الإشرافية.',
+                  'To verify teacher effectiveness, the platform measures actual outputs (lectures, broadcasts/podcasts, assignments & exams, grading consistency, and attendance) alongside supervisor visits.',
+                )}
               </p>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-right">
+              <table className={`w-full text-sm ${isEn ? 'text-left' : 'text-right'}`}>
                 <thead className="border-b border-slate-200 text-xs text-slate-500">
                   <tr>
-                    <th className="py-3 font-medium">الأستاذ / المحاضر</th>
-                    <th className="py-3 font-medium">المحاضرات</th>
-                    <th className="py-3 font-medium">القناة والبودكاست</th>
-                    <th className="py-3 font-medium">الواجبات والامتحانات</th>
-                    <th className="py-3 font-medium">تقييمات الطلاب</th>
-                    <th className="py-3 font-medium">انضباط الحضور</th>
-                    <th className="py-3 font-medium">حكم الفاعلية الإشرافي</th>
+                    <th className="py-3 font-medium">{tr('الأستاذ / المحاضر', 'Teacher')}</th>
+                    <th className="py-3 font-medium">{tr('المحاضرات', 'Lectures')}</th>
+                    <th className="py-3 font-medium">
+                      {tr('القناة والبودكاست', 'Broadcasts')}
+                    </th>
+                    <th className="py-3 font-medium">
+                      {tr('الواجبات والامتحانات', 'Assessments')}
+                    </th>
+                    <th className="py-3 font-medium">
+                      {tr('تقييمات الطلاب', 'Student Reviews')}
+                    </th>
+                    <th className="py-3 font-medium">
+                      {tr('انضباط الحضور', 'Attendance')}
+                    </th>
+                    <th className="py-3 font-medium">
+                      {tr('حكم الفاعلية الإشرافي', 'Supervisor Verdict')}
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1050,19 +1151,19 @@ export function StaffAndExcellencePortal({
                       <tr key={row.name} className="hover:bg-slate-50/70">
                         <td className="py-3 font-semibold text-slate-900">{row.name}</td>
                         <td className="py-3 font-mono-nums text-slate-700">
-                          {row.lecturesCount} محاضرة
+                          {isEn ? `${row.lecturesCount} lectures` : `${row.lecturesCount} محاضرة`}
                         </td>
                         <td className="py-3 font-mono-nums text-slate-700">
-                          {row.broadcastsCount} برنامج
+                          {isEn ? `${row.broadcastsCount} programs` : `${row.broadcastsCount} برنامج`}
                         </td>
                         <td className="py-3 font-mono-nums text-slate-700">
-                          {row.assessmentsCount} تقييم
+                          {isEn ? `${row.assessmentsCount} items` : `${row.assessmentsCount} تقييم`}
                         </td>
                         <td className="py-3 font-mono-nums text-slate-700">
-                          {row.evaluationsCount} تقرير
+                          {isEn ? `${row.evaluationsCount} reports` : `${row.evaluationsCount} تقرير`}
                         </td>
                         <td className="py-3 font-mono-nums text-slate-700">
-                          {attPct !== null ? `${attPct}%` : 'غير مقيد'}
+                          {attPct !== null ? `${attPct}%` : tr('غير مقيد', 'N/A')}
                         </td>
                         <td className="py-3 text-xs">
                           {row.latestScore !== null && row.latestVerdict ? (
@@ -1075,11 +1176,13 @@ export function StaffAndExcellencePortal({
                                     : 'text-amber-700'
                               }`}
                             >
-                              {EFFECTIVENESS_VERDICT_LABELS[row.latestVerdict]} (
+                              {verdictLabel(row.latestVerdict)} (
                               <span className="font-mono-nums">{row.latestScore}/100</span>)
                             </span>
                           ) : (
-                            <span className="text-slate-500">بانتظار تقرير المشرف</span>
+                            <span className="text-slate-500">
+                              {tr('بانتظار تقرير المشرف', 'Awaiting supervisor review')}
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -1100,11 +1203,14 @@ export function StaffAndExcellencePortal({
                 <div className="flex items-center gap-2">
                   <ClipboardCheck className="w-5 h-5 text-sky-700" />
                   <h3 className="text-lg font-bold text-slate-900 font-display">
-                    نموذج مراقبة الأداء والتحقق من فاعلية الأستاذ (تقرير المشرف التربوي)
+                    {tr(
+                      'نموذج مراقبة الأداء والتحقق من فاعلية الأستاذ (تقرير المشرف التربوي)',
+                      'Teacher Performance & Effectiveness Review Form',
+                    )}
                   </h3>
                 </div>
                 <div className="text-sm font-bold text-sky-800 font-mono-nums">
-                  المجموع: {currentInspTotal} / 100 · {EFFECTIVENESS_VERDICT_LABELS[inspVerdict]}
+                  {tr('المجموع:', 'Total:')} {currentInspTotal} / 100 · {verdictLabel(inspVerdict)}
                 </div>
               </div>
 
@@ -1118,7 +1224,7 @@ export function StaffAndExcellencePortal({
                   }}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="">اختر المعلم المسجل</option>
+                  <option value="">{tr('اختر المعلم المسجل', 'Select registered teacher')}</option>
                   {teacherUsers.map((t) => (
                     <option key={t.uid} value={t.uid}>
                       {t.displayName}
@@ -1132,7 +1238,7 @@ export function StaffAndExcellencePortal({
                   maxLength={80}
                   value={inspTeacherName}
                   onChange={(e) => setInspTeacherName(e.target.value)}
-                  placeholder="اسم الأستاذ"
+                  placeholder={tr('اسم الأستاذ', 'Teacher name')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <input
@@ -1142,7 +1248,7 @@ export function StaffAndExcellencePortal({
                   maxLength={80}
                   value={inspSubject}
                   onChange={(e) => setInspSubject(e.target.value)}
-                  placeholder="المادة الدراسية"
+                  placeholder={tr('المادة الدراسية', 'Subject')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <select
@@ -1150,10 +1256,10 @@ export function StaffAndExcellencePortal({
                   onChange={(e) => setInspStage(e.target.value as AcademicStage)}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="primary">{STAGE_LABELS.primary}</option>
-                  <option value="middle">{STAGE_LABELS.middle}</option>
-                  <option value="high">{STAGE_LABELS.high}</option>
-                  <option value="university">{STAGE_LABELS.university}</option>
+                  <option value="primary">{stageLabel('primary')}</option>
+                  <option value="middle">{stageLabel('middle')}</option>
+                  <option value="high">{stageLabel('high')}</option>
+                  <option value="university">{stageLabel('university')}</option>
                 </select>
                 <input
                   type="text"
@@ -1162,7 +1268,7 @@ export function StaffAndExcellencePortal({
                   maxLength={60}
                   value={inspPeriod}
                   onChange={(e) => setInspPeriod(e.target.value)}
-                  placeholder="الفترة (مثال: ديسمبر 2026)"
+                  placeholder={tr('الفترة (مثال: ديسمبر 2026)', 'Period (e.g., Dec 2026)')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
               </div>
@@ -1171,7 +1277,7 @@ export function StaffAndExcellencePortal({
               <div className="grid grid-cols-1 md:grid-cols-5 gap-4 pt-2">
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                    <span>التحضير وجودة الشرح</span>
+                    <span>{tr('التحضير وجودة الشرح', 'Lesson Prep & Clarity')}</span>
                     <span className="font-mono-nums font-bold">{lessonPrepScore}/20</span>
                   </div>
                   <input
@@ -1192,7 +1298,7 @@ export function StaffAndExcellencePortal({
 
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                    <span>تغطية المنهج والخطة</span>
+                    <span>{tr('تغطية المنهج والخطة', 'Curriculum Coverage')}</span>
                     <span className="font-mono-nums font-bold">{curriculumDeliveryScore}/20</span>
                   </div>
                   <input
@@ -1213,7 +1319,7 @@ export function StaffAndExcellencePortal({
 
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                    <span>التفاعل وتحفيز الطلاب</span>
+                    <span>{tr('التفاعل وتحفيز الطلاب', 'Student Engagement')}</span>
                     <span className="font-mono-nums font-bold">{studentInteractionScore}/20</span>
                   </div>
                   <input
@@ -1234,7 +1340,7 @@ export function StaffAndExcellencePortal({
 
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                    <span>سرعة التصحيح والمتابعة</span>
+                    <span>{tr('سرعة التصحيح والمتابعة', 'Grading & Follow-up')}</span>
                     <span className="font-mono-nums font-bold">
                       {gradingResponsivenessScore}/20
                     </span>
@@ -1257,7 +1363,7 @@ export function StaffAndExcellencePortal({
 
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
                   <div className="flex items-center justify-between text-xs font-medium text-slate-700">
-                    <span>توظيف القناة والاختبارات</span>
+                    <span>{tr('توظيف القناة والاختبارات', 'Digital Tools Usage')}</span>
                     <span className="font-mono-nums font-bold">{digitalToolsScore}/20</span>
                   </div>
                   <input
@@ -1285,12 +1391,15 @@ export function StaffAndExcellencePortal({
                   rows={2}
                   value={evidenceSummary}
                   onChange={(e) => setEvidenceSummary(e.target.value)}
-                  placeholder="شواهد التحقق من أداء الأستاذ لدوره (أمثلة من الحصص، تحسن نتائج الطلاب، تفاعل الأنشطة...)"
+                  placeholder={tr(
+                    'شواهد التحقق من أداء الأستاذ لدوره (أمثلة من الحصص، تحسن نتائج الطلاب، تفاعل الأنشطة...)',
+                    'Performance evidence (lesson samples, student improvement, activity engagement...)',
+                  )}
                   className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <div className="space-y-2">
                   <label className="block text-xs font-medium text-slate-700">
-                    القرار الإشرافي النهائي
+                    {tr('القرار الإشرافي النهائي', 'Final Supervisory Verdict')}
                   </label>
                   <select
                     value={inspVerdict}
@@ -1300,7 +1409,7 @@ export function StaffAndExcellencePortal({
                     {(Object.keys(EFFECTIVENESS_VERDICT_LABELS) as EffectivenessVerdict[]).map(
                       (k) => (
                         <option key={k} value={k}>
-                          {EFFECTIVENESS_VERDICT_LABELS[k]}
+                          {verdictLabel(k)}
                         </option>
                       ),
                     )}
@@ -1316,7 +1425,10 @@ export function StaffAndExcellencePortal({
                   maxLength={600}
                   value={supervisorRecommendations}
                   onChange={(e) => setSupervisorRecommendations(e.target.value)}
-                  placeholder="توصيات المشرف التربوي وخطوات التطوير القادمة"
+                  placeholder={tr(
+                    'توصيات المشرف التربوي وخطوات التطوير القادمة',
+                    'Supervisor recommendations and next steps',
+                  )}
                   className="flex-1 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <button
@@ -1324,7 +1436,9 @@ export function StaffAndExcellencePortal({
                   disabled={busy}
                   className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 whitespace-nowrap shrink-0 disabled:opacity-60"
                 >
-                  {busy ? 'جاري الاعتماد...' : 'اعتماد تقرير الفاعلية'}
+                  {busy
+                    ? tr('جاري الاعتماد...', 'Saving...')
+                    : tr('اعتماد تقرير الفاعلية', 'Approve Report')}
                 </button>
               </div>
             </form>
@@ -1333,7 +1447,7 @@ export function StaffAndExcellencePortal({
           {/* Published Teacher Effectiveness Reports */}
           <div className="space-y-4">
             <h3 className="text-lg font-bold text-slate-900 font-display">
-              تقارير الإشراف التربوي المعتمدة
+              {tr('تقارير الإشراف التربوي المعتمدة', 'Approved Supervision Reports')}
             </h3>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               {teacherInspections.map((insp) => (
@@ -1344,49 +1458,49 @@ export function StaffAndExcellencePortal({
                   <div className="flex items-start justify-between gap-4">
                     <div className="space-y-1">
                       <p className="text-xs text-slate-500">
-                        {STAGE_LABELS[insp.stage]} · {insp.subject} · {insp.periodLabel}
+                        {stageLabel(insp.stage)} · {insp.subject} · {insp.periodLabel}
                       </p>
                       <h4 className="text-lg font-bold text-slate-900 font-display">
                         {insp.teacherName}
                       </h4>
                     </div>
-                    <div className="text-left">
+                    <div className={isEn ? 'text-right' : 'text-left'}>
                       <p className="text-2xl font-bold text-sky-700 font-mono-nums">
                         {insp.totalEffectivenessScore}/100
                       </p>
                       <p className="text-xs font-medium text-emerald-700">
-                        {EFFECTIVENESS_VERDICT_LABELS[insp.effectivenessVerdict]}
+                        {verdictLabel(insp.effectivenessVerdict)}
                       </p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-100 text-xs">
                     <div>
-                      <p className="text-slate-500">التحضير</p>
+                      <p className="text-slate-500">{tr('التحضير', 'Prep')}</p>
                       <p className="font-bold text-slate-900 font-mono-nums">
                         {insp.lessonPrepScore}/20
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-500">المنهج</p>
+                      <p className="text-slate-500">{tr('المنهج', 'Curriculum')}</p>
                       <p className="font-bold text-slate-900 font-mono-nums">
                         {insp.curriculumDeliveryScore}/20
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-500">التفاعل</p>
+                      <p className="text-slate-500">{tr('التفاعل', 'Engagement')}</p>
                       <p className="font-bold text-slate-900 font-mono-nums">
                         {insp.studentInteractionScore}/20
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-500">التصحيح</p>
+                      <p className="text-slate-500">{tr('التصحيح', 'Grading')}</p>
                       <p className="font-bold text-slate-900 font-mono-nums">
                         {insp.gradingResponsivenessScore}/20
                       </p>
                     </div>
                     <div>
-                      <p className="text-slate-500">الرقمنة</p>
+                      <p className="text-slate-500">{tr('الرقمنة', 'Digital')}</p>
                       <p className="font-bold text-slate-900 font-mono-nums">
                         {insp.digitalToolsScore}/20
                       </p>
@@ -1395,17 +1509,21 @@ export function StaffAndExcellencePortal({
 
                   <div className="space-y-2 text-sm text-slate-600 pt-2 border-t border-slate-100">
                     <p>
-                      <span className="font-semibold text-slate-800">شواهد الأداء: </span>
+                      <span className="font-semibold text-slate-800">
+                        {tr('شواهد الأداء:', 'Evidence:')}{' '}
+                      </span>
                       {insp.evidenceSummary}
                     </p>
                     <p>
-                      <span className="font-semibold text-slate-800">التوصية: </span>
+                      <span className="font-semibold text-slate-800">
+                        {tr('التوصية:', 'Recommendation:')}{' '}
+                      </span>
                       {insp.supervisorRecommendations}
                     </p>
                   </div>
 
                   <p className="text-xs text-slate-500">
-                    المشرف المقيّم: {insp.supervisorName}
+                    {tr('المشرف المقيّم:', 'Reviewed by:')} {insp.supervisorName}
                   </p>
                 </article>
               ))}
@@ -1423,27 +1541,40 @@ export function StaffAndExcellencePortal({
               <div className="flex items-center gap-2">
                 <Award className="w-5 h-5 text-sky-700" />
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  مقترح ومعايير اختيار الطالب والمعلم المثالي
+                  {tr(
+                    'مقترح ومعايير اختيار الطالب والمعلم المثالي',
+                    'Criteria for Ideal Student & Ideal Teacher',
+                  )}
                 </h3>
               </div>
               <p className="text-sm text-slate-600 leading-relaxed">
-                تعتمد لجنة الإشراف والتميز أوزاناً عادلة وشفافة مستخرجة من بيانات المنصة الفعلية
-                لاقتراح المكرمين شهرياً وفصلياً:
+                {tr(
+                  'تعتمد لجنة الإشراف والتميز أوزاناً عادلة وشفافة مستخرجة من بيانات المنصة الفعلية لاقتراح المكرمين شهرياً وفصلياً:',
+                  'The excellence committee uses fair, transparent weights derived from real platform activity to nominate honorees each month and term:',
+                )}
               </p>
 
               <div className="space-y-3 pt-2 border-t border-slate-100 text-xs text-slate-700">
                 <div className="space-y-1">
-                  <p className="font-bold text-slate-900">معايير الطالب المثالي (100 نقطة)</p>
+                  <p className="font-bold text-slate-900">
+                    {tr('معايير الطالب المثالي (100 نقطة)', 'Ideal Student Criteria (100 pts)')}
+                  </p>
                   <p className="font-mono-nums">
-                    40% الامتحانات والواجبات · 25% الحضور والانضباط · 20% الأنشطة والمبادرات · 15%
-                    السلوك وتقييم المعلمين
+                    {tr(
+                      '40% الامتحانات والواجبات · 25% الحضور والانضباط · 20% الأنشطة والمبادرات · 15% السلوك وتقييم المعلمين',
+                      '40% Exams & Assignments · 25% Attendance · 20% Activities · 15% Behavior & Reviews',
+                    )}
                   </p>
                 </div>
                 <div className="space-y-1 pt-2 border-t border-slate-100">
-                  <p className="font-bold text-slate-900">معايير المعلم المثالي (100 نقطة)</p>
+                  <p className="font-bold text-slate-900">
+                    {tr('معايير المعلم المثالي (100 نقطة)', 'Ideal Teacher Criteria (100 pts)')}
+                  </p>
                   <p className="font-mono-nums">
-                    35% تقارير فاعلية المشرفين · 25% سرعة التصحيح ومتابعة الطلاب · 20% المحاضرات
-                    والبث · 20% الحضور والالتزام
+                    {tr(
+                      '35% تقارير فاعلية المشرفين · 25% سرعة التصحيح ومتابعة الطلاب · 20% المحاضرات والبث · 20% الحضور والالتزام',
+                      '35% Supervisor Reviews · 25% Grading Speed · 20% Lectures & Broadcasts · 20% Attendance',
+                    )}
                   </p>
                 </div>
               </div>
@@ -1453,13 +1584,18 @@ export function StaffAndExcellencePortal({
               <div className="flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-sky-700" />
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  ترشيحات تلقائية مقترحة من واقع بيانات المنصة
+                  {tr(
+                    'ترشيحات تلقائية مقترحة من واقع بيانات المنصة',
+                    'Auto-Suggested Nominees from Platform Data',
+                  )}
                 </h3>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <div className="space-y-3">
-                  <p className="text-xs font-bold text-sky-800">أبرز المرشحين: الطالب المثالي</p>
+                  <p className="text-xs font-bold text-sky-800">
+                    {tr('أبرز المرشحين: الطالب المثالي', 'Top Nominees: Ideal Student')}
+                  </p>
                   {suggestedCandidates.studentRankings.map((stu) => (
                     <div
                       key={stu.name}
@@ -1468,7 +1604,7 @@ export function StaffAndExcellencePortal({
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-900 truncate">{stu.name}</p>
                         <p className="text-xs text-slate-500 font-mono-nums">
-                          {STAGE_LABELS[stu.stage]} · جدارة {stu.compositeScore}%
+                          {stageLabel(stu.stage)} · {tr('جدارة', 'Merit')} {stu.compositeScore}%
                         </p>
                       </div>
                       {canSupervise && (
@@ -1481,13 +1617,17 @@ export function StaffAndExcellencePortal({
                               stu.name,
                               stu.stage,
                               stu.compositeScore,
-                              `الطالب المثالي - ${STAGE_LABELS[stu.stage]}`,
-                              `تحقيق معدل تحصيل ${stu.academicAvg}% ونسبة حضور ${stu.attAvg}% مع مشاركة فعالة في الأنشطة الطلابية.`,
+                              isEn
+                                ? `Ideal Student - ${stageLabel(stu.stage)}`
+                                : `الطالب المثالي - ${STAGE_LABELS[stu.stage]}`,
+                              isEn
+                                ? `Achieved ${stu.academicAvg}% academic average and ${stu.attAvg}% attendance with active participation.`
+                                : `تحقيق معدل تحصيل ${stu.academicAvg}% ونسبة حضور ${stu.attAvg}% مع مشاركة فعالة في الأنشطة الطلابية.`,
                             )
                           }
                           className="px-2.5 py-1.5 text-xs font-semibold text-sky-700 bg-white border border-sky-200 rounded hover:bg-sky-50 whitespace-nowrap shrink-0"
                         >
-                          ترشيح
+                          {tr('ترشيح', 'Nominate')}
                         </button>
                       )}
                     </div>
@@ -1495,7 +1635,9 @@ export function StaffAndExcellencePortal({
                 </div>
 
                 <div className="space-y-3">
-                  <p className="text-xs font-bold text-emerald-800">أبرز المرشحين: المعلم المثالي</p>
+                  <p className="text-xs font-bold text-emerald-800">
+                    {tr('أبرز المرشحين: المعلم المثالي', 'Top Nominees: Ideal Teacher')}
+                  </p>
                   {suggestedCandidates.teacherRankings.map((t) => (
                     <div
                       key={t.name}
@@ -1504,7 +1646,9 @@ export function StaffAndExcellencePortal({
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-slate-900 truncate">{t.name}</p>
                         <p className="text-xs text-slate-500 font-mono-nums">
-                          فاعلية {t.effScore}% · حضور {t.attPct}% · جدارة {t.compositeScore}%
+                          {isEn
+                            ? `Eff ${t.effScore}% · Att ${t.attPct}% · Merit ${t.compositeScore}%`
+                            : `فاعلية ${t.effScore}% · حضور ${t.attPct}% · جدارة ${t.compositeScore}%`}
                         </p>
                       </div>
                       {canSupervise && (
@@ -1517,13 +1661,17 @@ export function StaffAndExcellencePortal({
                               t.name,
                               'all',
                               t.compositeScore,
-                              `المعلم المثالي في الفاعلية التربوية`,
-                              `تحقيق مؤشر فاعلية ${t.effScore}/100 ونسبة حضور ${t.attPct}% مع إنتاج ${t.lecturesCount} محاضرات و${t.assessmentsCount} تقييمات.`,
+                              isEn
+                                ? 'Ideal Teacher for Educational Effectiveness'
+                                : 'المعلم المثالي في الفاعلية التربوية',
+                              isEn
+                                ? `Effectiveness score ${t.effScore}/100, attendance ${t.attPct}%, ${t.lecturesCount} lectures & ${t.assessmentsCount} assessments.`
+                                : `تحقيق مؤشر فاعلية ${t.effScore}/100 ونسبة حضور ${t.attPct}% مع إنتاج ${t.lecturesCount} محاضرات و${t.assessmentsCount} تقييمات.`,
                             )
                           }
                           className="px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-white border border-emerald-200 rounded hover:bg-emerald-50 whitespace-nowrap shrink-0"
                         >
-                          ترشيح
+                          {tr('ترشيح', 'Nominate')}
                         </button>
                       )}
                     </div>
@@ -1540,7 +1688,10 @@ export function StaffAndExcellencePortal({
               className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
             >
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                رفع مقترح تكريم أو اعتماد فائز في لوحة الشرف
+                {tr(
+                  'رفع مقترح تكريم أو اعتماد فائز في لوحة الشرف',
+                  'Submit Nomination or Approve Honor Award',
+                )}
               </h3>
 
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -1551,7 +1702,7 @@ export function StaffAndExcellencePortal({
                 >
                   {(Object.keys(AWARD_CATEGORY_LABELS) as AwardCategory[]).map((k) => (
                     <option key={k} value={k}>
-                      {AWARD_CATEGORY_LABELS[k]}
+                      {awardCategoryLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -1568,10 +1719,12 @@ export function StaffAndExcellencePortal({
                   }}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="">اختر من المستخدمين (أو أدخل الاسم)</option>
+                  <option value="">
+                    {tr('اختر من المستخدمين (أو أدخل الاسم)', 'Select user (or enter name)')}
+                  </option>
                   {(awardCategory === 'ideal_student' ? studentUsers : usersList).map((u) => (
                     <option key={u.uid} value={u.uid}>
-                      {u.displayName} ({ROLE_LABELS[u.role]})
+                      {u.displayName} ({roleLabel(u.role)})
                     </option>
                   ))}
                 </select>
@@ -1583,7 +1736,7 @@ export function StaffAndExcellencePortal({
                   maxLength={80}
                   value={recipientName}
                   onChange={(e) => setRecipientName(e.target.value)}
-                  placeholder="اسم المرشح للتكريم"
+                  placeholder={tr('اسم المرشح للتكريم', 'Nominee name')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
 
@@ -1594,7 +1747,7 @@ export function StaffAndExcellencePortal({
                 >
                   {(Object.keys(STAGE_LABELS) as StageFilter[]).map((k) => (
                     <option key={k} value={k}>
-                      {STAGE_LABELS[k]}
+                      {stageLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -1608,7 +1761,10 @@ export function StaffAndExcellencePortal({
                   maxLength={120}
                   value={honorTitle}
                   onChange={(e) => setHonorTitle(e.target.value)}
-                  placeholder="لقب التكريم (مثال: المعلم المثالي للعلوم)"
+                  placeholder={tr(
+                    'لقب التكريم (مثال: المعلم المثالي للعلوم)',
+                    'Award title (e.g., Ideal Science Teacher)',
+                  )}
                   className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <input
@@ -1618,7 +1774,7 @@ export function StaffAndExcellencePortal({
                   maxLength={60}
                   value={awardPeriod}
                   onChange={(e) => setAwardPeriod(e.target.value)}
-                  placeholder="الدورة / الشهر"
+                  placeholder={tr('الدورة / الشهر', 'Term / Month')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <input
@@ -1628,7 +1784,7 @@ export function StaffAndExcellencePortal({
                   required
                   value={meritScore}
                   onChange={(e) => setMeritScore(Number(e.target.value))}
-                  placeholder="درجة الجدارة (0-100)"
+                  placeholder={tr('درجة الجدارة (0-100)', 'Merit score (0-100)')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
                 />
               </div>
@@ -1641,7 +1797,10 @@ export function StaffAndExcellencePortal({
                   rows={2}
                   value={reasonSummary}
                   onChange={(e) => setReasonSummary(e.target.value)}
-                  placeholder="مبررات الترشيح والشواهد الأكاديمية والسلوكية..."
+                  placeholder={tr(
+                    'مبررات الترشيح والشواهد الأكاديمية والسلوكية...',
+                    'Nomination justification and academic/behavioral evidence...',
+                  )}
                   className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
                 <div className="space-y-2">
@@ -1652,7 +1811,7 @@ export function StaffAndExcellencePortal({
                     maxLength={200}
                     value={proposedReward}
                     onChange={(e) => setProposedReward(e.target.value)}
-                    placeholder="المكافأة / التكريم المقترح"
+                    placeholder={tr('المكافأة / التكريم المقترح', 'Proposed reward')}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
                   <select
@@ -1660,8 +1819,12 @@ export function StaffAndExcellencePortal({
                     onChange={(e) => setAwardStatus(e.target.value as 'nominated' | 'awarded')}
                     className="w-full p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
                   >
-                    <option value="nominated">حفظ كمقترح للمراجعة</option>
-                    <option value="awarded">اعتماد التكريم ونشره مباشرة</option>
+                    <option value="nominated">
+                      {tr('حفظ كمقترح للمراجعة', 'Save as nomination for review')}
+                    </option>
+                    <option value="awarded">
+                      {tr('اعتماد التكريم ونشره مباشرة', 'Approve & publish immediately')}
+                    </option>
                   </select>
                 </div>
               </div>
@@ -1674,7 +1837,7 @@ export function StaffAndExcellencePortal({
                     onChange={(e) => setAwardPublished(e.target.checked)}
                     className="rounded border-slate-300"
                   />
-                  إظهار في لوحة الشرف العامة بالمنصة
+                  {tr('إظهار في لوحة الشرف العامة بالمنصة', 'Display on public Honor Board')}
                 </label>
 
                 <button
@@ -1682,7 +1845,9 @@ export function StaffAndExcellencePortal({
                   disabled={busy}
                   className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 whitespace-nowrap shrink-0 disabled:opacity-60"
                 >
-                  {busy ? 'جاري الحفظ...' : 'حفظ مقترح التكريم'}
+                  {busy
+                    ? tr('جاري الحفظ...', 'Saving...')
+                    : tr('حفظ مقترح التكريم', 'Save Nomination')}
                 </button>
               </div>
             </form>
@@ -1691,7 +1856,10 @@ export function StaffAndExcellencePortal({
           {/* Published Honor Board */}
           <div className="space-y-4">
             <h3 className="text-lg font-bold text-slate-900 font-display">
-              لوحة الشرف: الطالب المثالي والمعلم المثالي
+              {tr(
+                'لوحة الشرف: الطالب المثالي والمعلم المثالي',
+                'Honor Board: Ideal Student & Ideal Teacher',
+              )}
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {honorAwards.map((award) => (
@@ -1702,7 +1870,7 @@ export function StaffAndExcellencePortal({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-sky-700">
-                        {AWARD_CATEGORY_LABELS[award.awardCategory]} · {STAGE_LABELS[award.stage]}
+                        {awardCategoryLabel(award.awardCategory)} · {stageLabel(award.stage)}
                       </span>
                       <span className="font-mono-nums font-bold text-slate-800">
                         {award.meritScore}/100
@@ -1721,7 +1889,9 @@ export function StaffAndExcellencePortal({
                     <p className="text-sm text-slate-600 leading-relaxed">{award.reasonSummary}</p>
 
                     <div className="pt-3 border-t border-slate-100 text-xs text-slate-700">
-                      <span className="font-semibold text-slate-900">التكريم المقترح: </span>
+                      <span className="font-semibold text-slate-900">
+                        {tr('التكريم المقترح:', 'Proposed Reward:')}{' '}
+                      </span>
                       {award.proposedReward}
                     </div>
                   </div>
@@ -1733,7 +1903,9 @@ export function StaffAndExcellencePortal({
                       }`}
                     >
                       <Award className="w-3.5 h-3.5 shrink-0" />
-                      {award.status === 'awarded' ? 'مكرم ومعتمد رسمياً' : 'مرشح مقترح للاعتماد'}
+                      {award.status === 'awarded'
+                        ? tr('مكرم ومعتمد رسمياً', 'Officially Awarded')
+                        : tr('مرشح مقترح للاعتماد', 'Pending Approval')}
                     </span>
 
                     {canSupervise && award.status === 'nominated' && (
@@ -1742,7 +1914,7 @@ export function StaffAndExcellencePortal({
                         onClick={() => handleApproveHonor(award)}
                         className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 rounded-md hover:bg-emerald-800 whitespace-nowrap shrink-0"
                       >
-                        اعتماد التكريم
+                        {tr('اعتماد التكريم', 'Approve Award')}
                       </button>
                     )}
                   </div>

@@ -20,6 +20,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import { seedInitialAcademicData } from '../lib/seedCurriculum';
 import { DEMO_STUDENT_PRESETS } from '../lib/studentAuth';
@@ -57,10 +58,16 @@ interface UnifiedStudentOption {
   sourceLabel: string;
 }
 
-const PAYMENT_METHOD_LABELS: Record<FinanceRecord['paymentMethod'], string> = {
+const PAYMENT_METHOD_LABELS_AR: Record<FinanceRecord['paymentMethod'], string> = {
   bank_transfer: 'تحويل بنكي',
   cash: 'نقدي',
   card: 'بطاقة مصرفية',
+};
+
+const PAYMENT_METHOD_LABELS_EN: Record<FinanceRecord['paymentMethod'], string> = {
+  bank_transfer: 'Bank Transfer',
+  cash: 'Cash',
+  card: 'Card',
 };
 
 function addMonthsToDate(isoDate: string, monthsToAdd: number): string {
@@ -83,6 +90,9 @@ export function FinancePortal({
   onRefresh,
 }: FinancePortalProps) {
   const { user, profile, isAdmin, signInWithGoogle } = useAuth();
+  const { isEn, tr, stageLabel, gradeLabel, roleLabel, financeCategoryLabel } = useLanguage();
+  const paymentMethodLabel = (m: FinanceRecord['paymentMethod']) =>
+    isEn ? PAYMENT_METHOD_LABELS_EN[m] : PAYMENT_METHOD_LABELS_AR[m];
   const canFinance = isAdmin || profile?.role === 'finance';
 
   const [subTab, setSubTab] = useState<'plans' | 'ledger' | 'statement'>('plans');
@@ -366,16 +376,21 @@ export function FinancePortal({
   if (!user || !profile) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
-        <h3 className="text-xl font-bold text-slate-900 font-display">الإدارة المالية والرسوم</h3>
+        <h3 className="text-xl font-bold text-slate-900 font-display">
+          {tr('الإدارة المالية والرسوم', 'Finance & Tuition Management')}
+        </h3>
         <p className="text-sm text-slate-600">
-          سجّل الدخول لعرض دفعيات الرسوم الدراسية، أو إدارة الترحيل والأقساط، أو استخراج كشف حساب الطالب.
+          {tr(
+            'سجّل الدخول لعرض دفعيات الرسوم الدراسية، أو إدارة الترحيل والأقساط، أو استخراج كشف حساب الطالب.',
+            'Sign in to view tuition payments, manage transport and installments, or print student account statements.',
+          )}
         </p>
         <button
           type="button"
           onClick={signInWithGoogle}
           className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800"
         >
-          تسجيل الدخول بحساب Google
+          {tr('تسجيل الدخول بحساب Google', 'Sign In with Google')}
         </button>
       </div>
     );
@@ -496,8 +511,12 @@ export function FinancePortal({
       await batch.commit();
       setNotice(
         generateInstallments
-          ? `تم ربط خطة الرسوم والترحيل للطالب (${safeName}) وتوليد ${safeCount} أقساط في السجل المالي.`
-          : `تم حفظ خطة الرسوم والترحيل للطالب (${safeName}) بنجاح.`,
+          ? isEn
+            ? `Linked fee & transport plan for (${safeName}) and generated ${safeCount} installments.`
+            : `تم ربط خطة الرسوم والترحيل للطالب (${safeName}) وتوليد ${safeCount} أقساط في السجل المالي.`
+          : isEn
+            ? `Saved fee & transport plan for (${safeName}).`
+            : `تم حفظ خطة الرسوم والترحيل للطالب (${safeName}) بنجاح.`,
       );
       setStatementStudentCode(safeCode);
       setTransportRoute('');
@@ -549,8 +568,11 @@ export function FinancePortal({
       setReceiptNumber('');
       setNotice(
         recordType === 'tuition_payment'
-          ? 'تم تسجيل دفعة الرسوم الدراسية أو الترحيل في السجل المالي.'
-          : 'تم قيد بند المنصرفات بنجاح.',
+          ? tr(
+              'تم تسجيل دفعة الرسوم الدراسية أو الترحيل في السجل المالي.',
+              'Tuition or transport payment recorded in the ledger.',
+            )
+          : tr('تم قيد بند المنصرفات بنجاح.', 'Expense entry recorded successfully.'),
       );
       await onRefresh();
     } catch (err) {
@@ -571,7 +593,11 @@ export function FinancePortal({
         receiptNumber: clampText(newReceipt, 40),
         updatedAt: serverTimestamp(),
       });
-      setNotice(`تم تأكيد سداد القيد (${rec.title}) وتحديث كشف حساب الطالب.`);
+      setNotice(
+        isEn
+          ? `Payment confirmed for (${rec.title}) and student statement updated.`
+          : `تم تأكيد سداد القيد (${rec.title}) وتحديث كشف حساب الطالب.`,
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `finance_records/${rec.id}`);
@@ -585,7 +611,11 @@ export function FinancePortal({
         role: newRole,
         updatedAt: serverTimestamp(),
       });
-      setNotice(`تم تحديث صلاحية ${targetUser.displayName} إلى ${ROLE_LABELS[newRole]}.`);
+      setNotice(
+        isEn
+          ? `Updated role for ${targetUser.displayName} to ${roleLabel(newRole)}.`
+          : `تم تحديث صلاحية ${targetUser.displayName} إلى ${roleLabel(newRole)}.`,
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `users/${targetUser.uid}`);
@@ -598,7 +628,12 @@ export function FinancePortal({
     setNotice(null);
     try {
       await seedInitialAcademicData(user.uid, profile.displayName);
-      setNotice('تمت تهيئة وحفظ المناهج والخطط المالية والأقساط والقيود في قاعدة البيانات.');
+      setNotice(
+        tr(
+          'تمت تهيئة وحفظ المناهج والخطط المالية والأقساط والقيود في قاعدة البيانات.',
+          'Initial curricula, fee plans, installments, and ledger entries saved to Firestore.',
+        ),
+      );
       await onRefresh();
     } finally {
       setSeeding(false);
@@ -631,32 +666,48 @@ export function FinancePortal({
       {/* Financial KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 print:hidden">
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">إجمالي الرسوم المحصلة</p>
+          <p className="text-xs text-slate-500">
+            {tr('إجمالي الرسوم المحصلة', 'Total Fees Collected')}
+          </p>
           <p className="text-2xl font-bold text-emerald-700 mt-1 font-mono-nums">
             {summary.tuitionPaid.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 mt-1">رسوم دراسة وترحيل مسددة</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {tr('رسوم دراسة وترحيل مسددة', 'Paid tuition & transport')}
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">أقساط قيد التحصيل</p>
+          <p className="text-xs text-slate-500">
+            {tr('أقساط قيد التحصيل', 'Pending Installments')}
+          </p>
           <p className="text-2xl font-bold text-amber-700 mt-1 font-mono-nums">
             {summary.tuitionPending.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 mt-1">مجدولة ومستحقة</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {tr('مجدولة ومستحقة', 'Scheduled & due')}
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">إجمالي المنصرفات المقيدة</p>
+          <p className="text-xs text-slate-500">
+            {tr('إجمالي المنصرفات المقيدة', 'Recorded Expenses')}
+          </p>
           <p className="text-2xl font-bold text-red-700 mt-1 font-mono-nums">
             {summary.expensesTotal.toLocaleString()}
           </p>
-          <p className="text-xs text-slate-500 mt-1">رواتب وصيانة وتشغيل</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {tr('رواتب وصيانة وتشغيل', 'Salaries, maintenance & ops')}
+          </p>
         </div>
         <div className="bg-white border border-slate-200 rounded-xl p-5">
-          <p className="text-xs text-slate-500">خطط الطلاب النشطة</p>
+          <p className="text-xs text-slate-500">
+            {tr('خطط الطلاب النشطة', 'Active Student Plans')}
+          </p>
           <p className="text-2xl font-bold text-slate-900 mt-1 font-mono-nums">
             {studentFeePlans.length}
           </p>
-          <p className="text-xs text-slate-500 mt-1">ربط مرحلة + سنة + ترحيل</p>
+          <p className="text-xs text-slate-500 mt-1">
+            {tr('ربط مرحلة + سنة + ترحيل', 'Stage + Grade + Transport')}
+          </p>
         </div>
       </div>
 
@@ -673,7 +724,9 @@ export function FinancePortal({
             }`}
           >
             <CalendarClock className="w-4 h-4 text-sky-700" />
-            رسوم الدراسة والترحيل والتقسيط ({studentFeePlans.length})
+            {isEn
+              ? `Tuition, Transport & Installments (${studentFeePlans.length})`
+              : `رسوم الدراسة والترحيل والتقسيط (${studentFeePlans.length})`}
           </button>
           <button
             type="button"
@@ -685,7 +738,7 @@ export function FinancePortal({
             }`}
           >
             <FileText className="w-4 h-4 text-emerald-700" />
-            كشف حساب الطالب
+            {tr('كشف حساب الطالب', 'Student Statement')}
           </button>
           <button
             type="button"
@@ -697,14 +750,19 @@ export function FinancePortal({
             }`}
           >
             <Receipt className="w-4 h-4 text-slate-700" />
-            دفتر القيود والمنصرفات ({financeRecords.length})
+            {isEn
+              ? `General Ledger (${financeRecords.length})`
+              : `دفتر القيود والمنصرفات (${financeRecords.length})`}
           </button>
         </div>
 
         <p className="text-xs text-slate-500">
           {canFinance
-            ? 'صلاحية محاسب / إدارة مالية مفعّلة'
-            : 'عرض كشوفات الحساب والرسوم المرتبطة بحسابك'}
+            ? tr('صلاحية محاسب / إدارة مالية مفعّلة', 'Finance / Accountant permissions active')
+            : tr(
+                'عرض كشوفات الحساب والرسوم المرتبطة بحسابك',
+                'Viewing statements and fees linked to your account',
+              )}
         </p>
       </div>
 
@@ -727,15 +785,22 @@ export function FinancePortal({
                   <Bus className="w-5 h-5 text-sky-700" />
                   <div>
                     <h3 className="text-lg font-bold text-slate-900 font-display">
-                      ربط الطالب بالمرحلة والسنة الدراسية ورسوم الدراسة والترحيل والتقسيط
+                      {tr(
+                        'ربط الطالب بالمرحلة والسنة الدراسية ورسوم الدراسة والترحيل والتقسيط',
+                        'Link Student Fee Plan, Transport & Installments',
+                      )}
                     </h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      اختر الطالب لملء بياناته تلقائياً ثم حدد رسوم الدراسة والترحيل وعدد الأقساط.
+                      {tr(
+                        'اختر الطالب لملء بياناته تلقائياً ثم حدد رسوم الدراسة والترحيل وعدد الأقساط.',
+                        'Select a student to autofill details, then configure tuition, transport, and installments.',
+                      )}
                     </p>
                   </div>
                 </div>
                 <span className="text-xs font-mono-nums font-bold text-sky-800 bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-lg">
-                  الصافي المطلوب: {computedTotalFee.toLocaleString()} {planCurrency}
+                  {tr('الصافي المطلوب:', 'Net Due:')} {computedTotalFee.toLocaleString()}{' '}
+                  {planCurrency}
                 </span>
               </div>
 
@@ -743,7 +808,7 @@ export function FinancePortal({
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div className="lg:col-span-2 space-y-1">
                   <label className="block text-xs font-medium text-slate-700">
-                    اختيار الطالب من السجل (أو بالكود)
+                    {tr('اختيار الطالب من السجل (أو بالكود)', 'Select Student (or by code)')}
                   </label>
                   <select
                     value={selectedStudentKey}
@@ -752,14 +817,16 @@ export function FinancePortal({
                   >
                     {unifiedStudents.map((stu) => (
                       <option key={stu.studentCode} value={stu.studentCode}>
-                        {stu.displayName} ({stu.studentCode}) — {stu.gradeLevel}
+                        {stu.displayName} ({stu.studentCode}) — {gradeLabel(stu.gradeLevel)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">المرحلة الدراسية</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('المرحلة الدراسية', 'Academic Stage')}
+                  </label>
                   <select
                     value={planStage}
                     onChange={(e) => {
@@ -769,15 +836,17 @@ export function FinancePortal({
                     }}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   >
-                    <option value="primary">{STAGE_LABELS.primary}</option>
-                    <option value="middle">{STAGE_LABELS.middle}</option>
-                    <option value="high">{STAGE_LABELS.high}</option>
-                    <option value="university">{STAGE_LABELS.university}</option>
+                    <option value="primary">{stageLabel('primary')}</option>
+                    <option value="middle">{stageLabel('middle')}</option>
+                    <option value="high">{stageLabel('high')}</option>
+                    <option value="university">{stageLabel('university')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">السنة / الصف</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('السنة / الصف', 'Grade / Year')}
+                  </label>
                   <select
                     value={planGradeLevel}
                     onChange={(e) => setPlanGradeLevel(e.target.value)}
@@ -785,14 +854,16 @@ export function FinancePortal({
                   >
                     {STAGE_GRADES[planStage].map((g) => (
                       <option key={g} value={g}>
-                        {g}
+                        {gradeLabel(g)}
                       </option>
                     ))}
                   </select>
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">العام الدراسي</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('العام الدراسي', 'Academic Year')}
+                  </label>
                   <select
                     value={planAcademicYear}
                     onChange={(e) => setPlanAcademicYear(e.target.value)}
@@ -810,7 +881,9 @@ export function FinancePortal({
               {/* Row 2: Manual Student Code/Name verify + Tuition + Transport + Discount + Currency */}
               <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">كود الطالب</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('كود الطالب', 'Student Code')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -821,7 +894,9 @@ export function FinancePortal({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">اسم الطالب</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('اسم الطالب', 'Student Name')}
+                  </label>
                   <input
                     type="text"
                     required
@@ -832,7 +907,9 @@ export function FinancePortal({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">رسوم الدراسة</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('رسوم الدراسة', 'Tuition Fee')}
+                  </label>
                   <input
                     type="number"
                     required
@@ -844,7 +921,7 @@ export function FinancePortal({
                 </div>
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-slate-700">
-                    رسوم الترحيل (اختياري)
+                    {tr('رسوم الترحيل (اختياري)', 'Transport Fee (optional)')}
                   </label>
                   <input
                     type="number"
@@ -855,7 +932,9 @@ export function FinancePortal({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">الخصم / المنحة</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('الخصم / المنحة', 'Discount / Aid')}
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -865,7 +944,9 @@ export function FinancePortal({
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">العملة</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('العملة', 'Currency')}
+                  </label>
                   <select
                     value={planCurrency}
                     onChange={(e) => setPlanCurrency(e.target.value as 'SDG' | 'SAR' | 'USD')}
@@ -882,7 +963,7 @@ export function FinancePortal({
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-slate-700">
-                    عدد الأقساط (1 - 12)
+                    {tr('عدد الأقساط (1 - 12)', 'Installments (1 - 12)')}
                   </label>
                   <select
                     value={installmentCount}
@@ -891,7 +972,11 @@ export function FinancePortal({
                   >
                     {[1, 2, 3, 4, 5, 6, 8, 10, 12].map((n) => (
                       <option key={n} value={n}>
-                        {n === 1 ? 'دفعة واحدة كاملة' : `${n} أقساط شهرية / دورية`}
+                        {n === 1
+                          ? tr('دفعة واحدة كاملة', 'Single full payment')
+                          : isEn
+                            ? `${n} installments`
+                            : `${n} أقساط شهرية / دورية`}
                       </option>
                     ))}
                   </select>
@@ -899,7 +984,7 @@ export function FinancePortal({
 
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-slate-700">
-                    تاريخ استحقاق القسط الأول
+                    {tr('تاريخ استحقاق القسط الأول', 'First Due Date')}
                   </label>
                   <input
                     type="date"
@@ -911,24 +996,26 @@ export function FinancePortal({
 
                 <div className="space-y-1">
                   <label className="block text-xs font-medium text-slate-700">
-                    خط الترحيل المدرسي (إن وجد)
+                    {tr('خط الترحيل المدرسي (إن وجد)', 'Bus Route (optional)')}
                   </label>
                   <input
                     type="text"
                     value={transportRoute}
                     onChange={(e) => setTransportRoute(e.target.value)}
-                    placeholder="مثال: خط الخرطوم شرق — بري"
+                    placeholder={tr('مثال: خط الخرطوم شرق — بري', 'e.g., East Route — Burri')}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">ملاحظات مالية</label>
+                  <label className="block text-xs font-medium text-slate-700">
+                    {tr('ملاحظات مالية', 'Financial Notes')}
+                  </label>
                   <input
                     type="text"
                     value={planNotes}
                     onChange={(e) => setPlanNotes(e.target.value)}
-                    placeholder="اتفاق تقسيط أو منحة تفوق"
+                    placeholder={tr('اتفاق تقسيط أو منحة تفوق', 'Installment plan or scholarship')}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
                 </div>
@@ -939,7 +1026,9 @@ export function FinancePortal({
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p className="text-xs font-bold text-slate-800">
-                      معاينة جدول التقسيط ({installmentPreview.length} أقساط · الإجمالي{' '}
+                      {isEn
+                        ? `Installment Preview (${installmentPreview.length} installments · Total `
+                        : `معاينة جدول التقسيط (${installmentPreview.length} أقساط · الإجمالي `}
                       <span className="font-mono-nums">
                         {computedTotalFee.toLocaleString()} {planCurrency}
                       </span>
@@ -953,7 +1042,12 @@ export function FinancePortal({
                           onChange={(e) => setGenerateInstallments(e.target.checked)}
                           className="rounded border-slate-300 text-sky-700"
                         />
-                        <span>إنشاء الأقساط تلقائياً في الدفتر</span>
+                        <span>
+                          {tr(
+                            'إنشاء الأقساط تلقائياً في الدفتر',
+                            'Auto-generate installments in ledger',
+                          )}
+                        </span>
                       </label>
                       {generateInstallments && (
                         <label className="inline-flex items-center gap-1.5 cursor-pointer">
@@ -963,7 +1057,9 @@ export function FinancePortal({
                             onChange={(e) => setFirstInstallmentPaidNow(e.target.checked)}
                             className="rounded border-slate-300 text-emerald-700"
                           />
-                          <span>تأكيد سداد القسط الأول فوراً</span>
+                          <span>
+                            {tr('تأكيد سداد القسط الأول فوراً', 'Mark 1st installment paid now')}
+                          </span>
                         </label>
                       )}
                     </div>
@@ -979,7 +1075,9 @@ export function FinancePortal({
                             : 'bg-white border-slate-200 text-slate-800'
                         }`}
                       >
-                        <p className="font-semibold">قسط {ins.installmentNumber}</p>
+                        <p className="font-semibold">
+                          {isEn ? `Installment ${ins.installmentNumber}` : `قسط ${ins.installmentNumber}`}
+                        </p>
                         <p className="font-mono-nums font-bold mt-0.5">
                           {ins.amount.toLocaleString()} {planCurrency}
                         </p>
@@ -997,7 +1095,12 @@ export function FinancePortal({
                 disabled={busy || computedTotalFee <= 0}
                 className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
               >
-                {busy ? 'جاري حفظ الخطة والأقساط...' : 'اعتماد خطة الرسوم والترحيل وتوليد الأقساط'}
+                {busy
+                  ? tr('جاري حفظ الخطة والأقساط...', 'Saving plan & installments...')
+                  : tr(
+                      'اعتماد خطة الرسوم والترحيل وتوليد الأقساط',
+                      'Approve Plan & Generate Installments',
+                    )}
               </button>
             </form>
           )}
@@ -1007,22 +1110,30 @@ export function FinancePortal({
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  سجل ربط الطلاب بالرسوم الدراسية والترحيل والأقساط
+                  {tr(
+                    'سجل ربط الطلاب بالرسوم الدراسية والترحيل والأقساط',
+                    'Student Fee Plans & Transport Registry',
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  اضغط على «كشف حساب الطالب» لاستعراض أو طباعة كشف الحساب الكامل في أي وقت.
+                  {tr(
+                    'اضغط على «كشف حساب الطالب» لاستعراض أو طباعة كشف الحساب الكامل في أي وقت.',
+                    'Click "Student Statement" to view or print the complete account statement anytime.',
+                  )}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
                 <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                  <Search
+                    className={`w-4 h-4 text-slate-400 absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
+                  />
                   <input
                     type="text"
                     value={planSearch}
                     onChange={(e) => setPlanSearch(e.target.value)}
-                    placeholder="بحث بالاسم أو الكود..."
-                    className="pr-9 pl-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
+                    placeholder={tr('بحث بالاسم أو الكود...', 'Search name or code...')}
+                    className={`${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg`}
                   />
                 </div>
                 <select
@@ -1032,7 +1143,7 @@ export function FinancePortal({
                 >
                   {(Object.keys(STAGE_LABELS) as StageFilter[]).map((k) => (
                     <option key={k} value={k}>
-                      {STAGE_LABELS[k]}
+                      {stageLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -1041,20 +1152,29 @@ export function FinancePortal({
 
             {visibleFeePlans.length === 0 ? (
               <div className="p-8 text-center text-sm text-slate-500 bg-slate-50 rounded-xl border border-slate-200">
-                لا توجد خطط رسوم مطابقة لبحثك حالياً.
+                {tr(
+                  'لا توجد خطط رسوم مطابقة لبحثك حالياً.',
+                  'No fee plans match your search.',
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-right">
+                <table className={`w-full text-sm ${isEn ? 'text-left' : 'text-right'}`}>
                   <thead className="border-b border-slate-200 text-xs text-slate-500">
                     <tr>
-                      <th className="py-3 font-medium">الطالب والكود</th>
-                      <th className="py-3 font-medium">المرحلة والسنة الدراسية</th>
-                      <th className="py-3 font-medium">الدراسة / الترحيل</th>
-                      <th className="py-3 font-medium">الإجمالي الصافي</th>
-                      <th className="py-3 font-medium">المسدد / المتبقي</th>
-                      <th className="py-3 font-medium">الأقساط</th>
-                      <th className="py-3 font-medium">كشف الحساب</th>
+                      <th className="py-3 font-medium">{tr('الطالب والكود', 'Student & Code')}</th>
+                      <th className="py-3 font-medium">
+                        {tr('المرحلة والسنة الدراسية', 'Stage & Grade')}
+                      </th>
+                      <th className="py-3 font-medium">
+                        {tr('الدراسة / الترحيل', 'Tuition / Transport')}
+                      </th>
+                      <th className="py-3 font-medium">{tr('الإجمالي الصافي', 'Net Total')}</th>
+                      <th className="py-3 font-medium">
+                        {tr('المسدد / المتبقي', 'Paid / Remaining')}
+                      </th>
+                      <th className="py-3 font-medium">{tr('الأقساط', 'Installments')}</th>
+                      <th className="py-3 font-medium">{tr('كشف الحساب', 'Statement')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1069,18 +1189,20 @@ export function FinancePortal({
                             </p>
                           </td>
                           <td className="py-3.5 text-xs text-slate-700">
-                            <p className="font-medium">{STAGE_LABELS[plan.stage]}</p>
+                            <p className="font-medium">{stageLabel(plan.stage)}</p>
                             <p className="text-slate-500">
-                              {plan.gradeLevel} ·{' '}
+                              {gradeLabel(plan.gradeLevel)} ·{' '}
                               <span className="font-mono-nums">{plan.academicYear}</span>
                             </p>
                           </td>
                           <td className="py-3.5 text-xs font-mono-nums text-slate-700">
-                            <p>دراسة: {plan.tuitionFee.toLocaleString()}</p>
+                            <p>
+                              {tr('دراسة:', 'Tuition:')} {plan.tuitionFee.toLocaleString()}
+                            </p>
                             <p className="text-slate-500">
-                              ترحيل: {plan.transportFee.toLocaleString()}
+                              {tr('ترحيل:', 'Transport:')} {plan.transportFee.toLocaleString()}
                               {plan.discountAmount > 0
-                                ? ` · خصم ${plan.discountAmount.toLocaleString()}`
+                                ? ` · ${tr('خصم', 'Discount')} ${plan.discountAmount.toLocaleString()}`
                                 : ''}
                             </p>
                             {plan.transportRoute && (
@@ -1094,7 +1216,7 @@ export function FinancePortal({
                           </td>
                           <td className="py-3.5 text-xs font-mono-nums">
                             <p className="text-emerald-700 font-semibold">
-                              مسدد: {prog.paidAmount.toLocaleString()}
+                              {tr('مسدد:', 'Paid:')} {prog.paidAmount.toLocaleString()}
                             </p>
                             <p
                               className={
@@ -1103,11 +1225,13 @@ export function FinancePortal({
                                   : 'text-emerald-700'
                               }
                             >
-                              متبقي: {prog.remaining.toLocaleString()}
+                              {tr('متبقي:', 'Due:')} {prog.remaining.toLocaleString()}
                             </p>
                           </td>
                           <td className="py-3.5 text-xs font-mono-nums text-slate-700">
-                            {prog.paidInstallments} / {plan.installmentCount} أقساط
+                            {isEn
+                              ? `${prog.paidInstallments} / ${plan.installmentCount} paid`
+                              : `${prog.paidInstallments} / ${plan.installmentCount} أقساط`}
                           </td>
                           <td className="py-3.5">
                             <button
@@ -1116,7 +1240,7 @@ export function FinancePortal({
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-sky-800 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 whitespace-nowrap"
                             >
                               <FileText className="w-3.5 h-3.5" />
-                              كشف حساب الطالب
+                              {tr('كشف حساب الطالب', 'Student Statement')}
                             </button>
                           </td>
                         </tr>
@@ -1130,7 +1254,7 @@ export function FinancePortal({
         </div>
       )}
 
-      {/* TAB 2: On-Demand Student Account Statement (كشف حساب الطالب في أي وقت) */}
+      {/* TAB 2: On-Demand Student Account Statement */}
       {subTab === 'statement' && (
         <div className="space-y-6">
           {/* Statement Student Picker & Print Controls (hidden when printing) */}
@@ -1138,10 +1262,16 @@ export function FinancePortal({
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  استخراج كشف حساب الطالب في أي وقت
+                  {tr(
+                    'استخراج كشف حساب الطالب في أي وقت',
+                    'Generate Student Account Statement Anytime'
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  ابحث باسم الطالب أو كوده لعرض كشف الحساب التفصيلي للرسوم والترحيل والأقساط وطباعته فوراً.
+                  {tr(
+                    'ابحث باسم الطالب أو كوده لعرض كشف الحساب التفصيلي للرسوم والترحيل والأقساط وطباعته فوراً.',
+                    'Search by student name or code to view and print the itemized tuition, transport, and installment statement.'
+                  )}
                 </p>
               </div>
               <button
@@ -1150,19 +1280,28 @@ export function FinancePortal({
                 className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800"
               >
                 <Printer className="w-4 h-4" />
-                طباعة كشف الحساب
+                {tr('طباعة كشف الحساب', 'Print Statement')}
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2" />
+                <Search
+                  className={`w-4 h-4 text-slate-400 absolute top-1/2 -translate-y-1/2 ${
+                    isEn ? 'left-3' : 'right-3'
+                  }`}
+                />
                 <input
                   type="text"
                   value={statementQuery}
                   onChange={(e) => setStatementQuery(e.target.value)}
-                  placeholder="بحث سريع باسم الطالب أو الكود..."
-                  className="w-full pr-9 pl-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+                  placeholder={tr(
+                    'بحث سريع باسم الطالب أو الكود...',
+                    'Quick search by student name or code...'
+                  )}
+                  className={`w-full py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg ${
+                    isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'
+                  }`}
                 />
               </div>
 
@@ -1173,7 +1312,7 @@ export function FinancePortal({
               >
                 {filteredStatementStudents.map((stu) => (
                   <option key={stu.studentCode} value={stu.studentCode}>
-                    {stu.displayName} ({stu.studentCode}) · {stu.gradeLevel}
+                    {stu.displayName} ({stu.studentCode}) · {gradeLabel(stu.gradeLevel)}
                   </option>
                 ))}
               </select>
@@ -1183,7 +1322,7 @@ export function FinancePortal({
                 onChange={(e) => setStatementYearFilter(e.target.value)}
                 className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
               >
-                <option value="all">كل الأعوام الدراسية</option>
+                <option value="all">{tr('كل الأعوام الدراسية', 'All Academic Years')}</option>
                 {ACADEMIC_YEARS.map((yr) => (
                   <option key={yr} value={yr}>
                     {yr}
@@ -1201,28 +1340,35 @@ export function FinancePortal({
                 <div className="flex items-center gap-3">
                   <img
                     src="/assets/aistudio/logoADSnew_598ef142.png"
-                    alt="شعار المنصة"
+                    alt={tr('شعار المنصة', 'Platform Logo')}
                     className="h-10 w-auto object-contain"
                   />
                   <div>
                     <h2 className="text-xl font-bold text-slate-900 font-display">
-                      كشف حساب الطالب المالي
+                      {tr('كشف حساب الطالب المالي', 'Student Financial Account Statement')}
                     </h2>
                     <p className="text-xs text-slate-500">
-                      منصة مدارك التعليمية · الإدارة المالية والرسوم
+                      {tr(
+                        'منصة مدارك التعليمية · الإدارة المالية والرسوم',
+                        'Madarik Educational Platform · Finance & Tuition Office'
+                      )}
                     </p>
                   </div>
                 </div>
 
-                <div className="text-xs text-slate-600 space-y-1 sm:text-left font-mono-nums">
+                <div
+                  className={`text-xs text-slate-600 space-y-1 font-mono-nums ${
+                    isEn ? 'sm:text-right' : 'sm:text-left'
+                  }`}
+                >
                   <p>
-                    تاريخ الإصدار:{' '}
+                    {tr('تاريخ الإصدار:', 'Issue Date:')}{' '}
                     <span className="font-semibold text-slate-900">
                       {new Date().toISOString().slice(0, 10)}
                     </span>
                   </p>
                   <p>
-                    حالة الحساب:{' '}
+                    {tr('حالة الحساب:', 'Account Status:')}{' '}
                     <span
                       className={`font-bold ${
                         statementTotals.remaining === 0 && statementTotals.totalRequired > 0
@@ -1231,10 +1377,13 @@ export function FinancePortal({
                       }`}
                     >
                       {statementTotals.totalRequired === 0
-                        ? 'بدون خطة رسوم مسجلة'
+                        ? tr('بدون خطة رسوم مسجلة', 'No fee plan assigned')
                         : statementTotals.remaining === 0
-                          ? 'خالص السداد بالكامل'
-                          : `متبقي ${statementTotals.remaining.toLocaleString()} ${statementTotals.currencyCode}`}
+                          ? tr('خالص السداد بالكامل', 'Paid in full')
+                          : tr(
+                              `متبقي ${statementTotals.remaining.toLocaleString()} ${statementTotals.currencyCode}`,
+                              `Due ${statementTotals.remaining.toLocaleString()} ${statementTotals.currencyCode}`
+                            )}
                     </span>
                   </p>
                 </div>
@@ -1243,26 +1392,28 @@ export function FinancePortal({
               {/* Student Academic & Transport Details */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs">
                 <div>
-                  <p className="text-slate-500">اسم الطالب</p>
+                  <p className="text-slate-500">{tr('اسم الطالب', 'Student Name')}</p>
                   <p className="text-sm font-bold text-slate-900 mt-0.5">
                     {selectedStatementStudent.displayName}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">كود الطالب</p>
+                  <p className="text-slate-500">{tr('كود الطالب', 'Student Code')}</p>
                   <p className="text-sm font-bold text-slate-900 mt-0.5 font-mono-nums">
                     {selectedStatementStudent.studentCode}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">المرحلة والسنة الدراسية</p>
+                  <p className="text-slate-500">{tr('المرحلة والسنة الدراسية', 'Stage & Grade')}</p>
                   <p className="text-sm font-semibold text-slate-900 mt-0.5">
-                    {STAGE_LABELS[selectedStatementStudent.stage]} ·{' '}
-                    {selectedStatementStudent.gradeLevel}
+                    {stageLabel(selectedStatementStudent.stage)} ·{' '}
+                    {gradeLabel(selectedStatementStudent.gradeLevel)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-slate-500">العام الدراسي وخط الترحيل</p>
+                  <p className="text-slate-500">
+                    {tr('العام الدراسي وخط الترحيل', 'Academic Year & Transport Route')}
+                  </p>
                   <p className="text-sm font-semibold text-slate-900 mt-0.5 font-mono-nums">
                     {statementPlans[0]?.academicYear || selectedStatementStudent.academicYear}
                   </p>
@@ -1277,36 +1428,46 @@ export function FinancePortal({
               {/* 4 Financial Breakdown Cards */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="p-4 rounded-xl border border-slate-200 bg-white">
-                  <p className="text-xs text-slate-500">رسوم الدراسة المقررة</p>
+                  <p className="text-xs text-slate-500">
+                    {tr('رسوم الدراسة المقررة', 'Tuition Fees')}
+                  </p>
                   <p className="text-xl font-bold text-slate-900 mt-1 font-mono-nums">
                     {statementTotals.planTuition.toLocaleString()} {statementTotals.currencyCode}
                   </p>
                   {statementTotals.planDiscount > 0 && (
                     <p className="text-xs text-emerald-700 mt-1 font-mono-nums">
-                      خصم / منحة: -{statementTotals.planDiscount.toLocaleString()}
+                      {tr('خصم / منحة:', 'Discount / Grant:')} -
+                      {statementTotals.planDiscount.toLocaleString()}
                     </p>
                   )}
                 </div>
 
                 <div className="p-4 rounded-xl border border-slate-200 bg-white">
-                  <p className="text-xs text-slate-500">رسوم الترحيل والمواصلات</p>
+                  <p className="text-xs text-slate-500">
+                    {tr('رسوم الترحيل والمواصلات', 'Transport Fees')}
+                  </p>
                   <p className="text-xl font-bold text-slate-900 mt-1 font-mono-nums">
                     {statementTotals.planTransport.toLocaleString()} {statementTotals.currencyCode}
                   </p>
                   <p className="text-xs text-slate-500 mt-1">
                     {statementPlans[0]?.installmentCount
-                      ? `موزعة على ${statementPlans[0].installmentCount} أقساط`
-                      : 'حسب الخطة'}
+                      ? tr(
+                          `موزعة على ${statementPlans[0].installmentCount} أقساط`,
+                          `Split across ${statementPlans[0].installmentCount} installments`
+                        )
+                      : tr('حسب الخطة', 'Per plan')}
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50">
-                  <p className="text-xs text-emerald-800">إجمالي المبالغ المسددة</p>
+                  <p className="text-xs text-emerald-800">
+                    {tr('إجمالي المبالغ المسددة', 'Total Amount Paid')}
+                  </p>
                   <p className="text-xl font-bold text-emerald-700 mt-1 font-mono-nums">
                     {statementTotals.paidSum.toLocaleString()} {statementTotals.currencyCode}
                   </p>
                   <p className="text-xs text-emerald-700 mt-1">
-                    إيصالات مؤكدة السداد
+                    {tr('إيصالات مؤكدة السداد', 'Confirmed receipts')}
                   </p>
                 </div>
 
@@ -1317,7 +1478,9 @@ export function FinancePortal({
                       : 'border-slate-200 bg-slate-50'
                   }`}
                 >
-                  <p className="text-xs text-slate-600">الرصيد المتبقي للسداد</p>
+                  <p className="text-xs text-slate-600">
+                    {tr('الرصيد المتبقي للسداد', 'Remaining Balance')}
+                  </p>
                   <p
                     className={`text-xl font-bold mt-1 font-mono-nums ${
                       statementTotals.remaining > 0 ? 'text-amber-800' : 'text-emerald-700'
@@ -1326,7 +1489,7 @@ export function FinancePortal({
                     {statementTotals.remaining.toLocaleString()} {statementTotals.currencyCode}
                   </p>
                   <p className="text-xs text-slate-500 mt-1 font-mono-nums">
-                    من إجمالي {statementTotals.totalRequired.toLocaleString()}
+                    {tr('من إجمالي', 'of total')} {statementTotals.totalRequired.toLocaleString()}
                   </p>
                 </div>
               </div>
@@ -1334,25 +1497,36 @@ export function FinancePortal({
               {/* Statement Table */}
               <div className="space-y-3">
                 <h4 className="text-sm font-bold text-slate-900 font-display">
-                  تفاصيل الأقساط والدفعات المالية
+                  {tr('تفاصيل الأقساط والدفعات المالية', 'Installment & Payment Details')}
                 </h4>
 
                 {statementRecords.length === 0 ? (
                   <div className="p-6 text-center text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-xl">
-                    لا توجد أقساط أو إيصالات دفع مسجلة لهذا الطالب في النطاق المختار.
+                    {tr(
+                      'لا توجد أقساط أو إيصالات دفع مسجلة لهذا الطالب في النطاق المختار.',
+                      'No installments or payment receipts recorded for this student in the selected range.'
+                    )}
                   </div>
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-right border border-slate-200 rounded-lg">
+                    <table
+                      className={`w-full text-sm border border-slate-200 rounded-lg ${
+                        isEn ? 'text-left' : 'text-right'
+                      }`}
+                    >
                       <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
                         <tr>
-                          <th className="py-3 px-3 font-medium">القسط</th>
-                          <th className="py-3 px-3 font-medium">تاريخ الاستحقاق</th>
-                          <th className="py-3 px-3 font-medium">البيان والبند</th>
-                          <th className="py-3 px-3 font-medium">رقم الإيصال</th>
-                          <th className="py-3 px-3 font-medium">الوسيلة</th>
-                          <th className="py-3 px-3 font-medium">المبلغ</th>
-                          <th className="py-3 px-3 font-medium">الحالة</th>
+                          <th className="py-3 px-3 font-medium">{tr('القسط', 'Installment')}</th>
+                          <th className="py-3 px-3 font-medium">
+                            {tr('تاريخ الاستحقاق', 'Due Date')}
+                          </th>
+                          <th className="py-3 px-3 font-medium">
+                            {tr('البيان والبند', 'Description & Category')}
+                          </th>
+                          <th className="py-3 px-3 font-medium">{tr('رقم الإيصال', 'Receipt #')}</th>
+                          <th className="py-3 px-3 font-medium">{tr('الوسيلة', 'Method')}</th>
+                          <th className="py-3 px-3 font-medium">{tr('المبلغ', 'Amount')}</th>
+                          <th className="py-3 px-3 font-medium">{tr('الحالة', 'Status')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -1369,21 +1543,23 @@ export function FinancePortal({
                             <td className="py-3 px-3">
                               <p className="font-medium text-slate-900">{rec.title}</p>
                               <p className="text-xs text-slate-500">
-                                {FINANCE_CATEGORY_LABELS[rec.category]}
+                                {financeCategoryLabel(rec.category)}
                               </p>
                             </td>
                             <td className="py-3 px-3 font-mono-nums text-xs text-slate-700">
                               {rec.receiptNumber}
                             </td>
                             <td className="py-3 px-3 text-xs text-slate-600">
-                              {PAYMENT_METHOD_LABELS[rec.paymentMethod]}
+                              {paymentMethodLabel(rec.paymentMethod)}
                             </td>
                             <td className="py-3 px-3 font-mono-nums font-bold text-slate-900">
                               {rec.amount.toLocaleString()} {rec.currency}
                             </td>
                             <td className="py-3 px-3 text-xs">
                               {rec.status === 'paid' ? (
-                                <span className="text-emerald-700 font-semibold">مسدد</span>
+                                <span className="text-emerald-700 font-semibold">
+                                  {tr('مسدد', 'Paid')}
+                                </span>
                               ) : canFinance ? (
                                 <button
                                   type="button"
@@ -1391,10 +1567,12 @@ export function FinancePortal({
                                   className="print:hidden inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded hover:bg-amber-100"
                                 >
                                   <CheckCircle className="w-3.5 h-3.5" />
-                                  سداد القسط الآن
+                                  {tr('سداد القسط الآن', 'Mark Paid Now')}
                                 </button>
                               ) : (
-                                <span className="text-amber-700 font-medium">مستحق السداد</span>
+                                <span className="text-amber-700 font-medium">
+                                  {tr('مستحق السداد', 'Due')}
+                                </span>
                               )}
                             </td>
                           </tr>
@@ -1403,14 +1581,18 @@ export function FinancePortal({
                       <tfoot className="bg-slate-50 border-t border-slate-200 text-xs font-bold text-slate-900">
                         <tr>
                           <td colSpan={5} className="py-3 px-3">
-                            ملخص الرصيد النهائي للطالب ({selectedStatementStudent.displayName})
+                            {tr(
+                              `ملخص الرصيد النهائي للطالب (${selectedStatementStudent.displayName})`,
+                              `Final Balance Summary (${selectedStatementStudent.displayName})`
+                            )}
                           </td>
                           <td colSpan={2} className="py-3 px-3 font-mono-nums">
-                            المطلوب: {statementTotals.totalRequired.toLocaleString()} · المسدد:{' '}
+                            {tr('المطلوب:', 'Total:')} {statementTotals.totalRequired.toLocaleString()} ·{' '}
+                            {tr('المسدد:', 'Paid:')}{' '}
                             <span className="text-emerald-700">
                               {statementTotals.paidSum.toLocaleString()}
                             </span>{' '}
-                            · المتبقي:{' '}
+                            · {tr('المتبقي:', 'Due:')}{' '}
                             <span
                               className={
                                 statementTotals.remaining > 0 ? 'text-amber-800' : 'text-emerald-700'
@@ -1429,7 +1611,7 @@ export function FinancePortal({
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-sm text-slate-500">
-              اختر طالباً لعرض كشف حسابه المالي.
+              {tr('اختر طالباً لعرض كشف حسابه المالي.', 'Select a student to view their statement.')}
             </div>
           )}
         </div>
@@ -1447,7 +1629,10 @@ export function FinancePortal({
                 <div className="flex items-center gap-2">
                   <Wallet className="w-5 h-5 text-sky-700" />
                   <h3 className="text-lg font-bold text-slate-900 font-display">
-                    تسجيل دفعية مباشرة أو قيد منصرفات
+                    {tr(
+                      'تسجيل دفعية مباشرة أو قيد منصرفات',
+                      'Record Direct Payment or Expense Entry'
+                    )}
                   </h3>
                 </div>
 
@@ -1464,7 +1649,7 @@ export function FinancePortal({
                         : 'text-slate-600'
                     }`}
                   >
-                    دفعية رسوم / ترحيل
+                    {tr('دفعية رسوم / ترحيل', 'Tuition / Transport Payment')}
                   </button>
                   <button
                     type="button"
@@ -1478,7 +1663,7 @@ export function FinancePortal({
                         : 'text-slate-600'
                     }`}
                   >
-                    قيد منصرفات
+                    {tr('قيد منصرفات', 'Expense Entry')}
                   </button>
                 </div>
               </div>
@@ -1492,8 +1677,14 @@ export function FinancePortal({
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={
                     recordType === 'tuition_payment'
-                      ? 'بيان الرسوم (مثال: رسوم الترحيل لشهر يناير)'
-                      : 'بيان المنصرف (مثال: فاتورة إنترنت المعمل)'
+                      ? tr(
+                          'بيان الرسوم (مثال: رسوم الترحيل لشهر يناير)',
+                          'Payment description (e.g., January transport fee)'
+                        )
+                      : tr(
+                          'بيان المنصرف (مثال: فاتورة إنترنت المعمل)',
+                          'Expense description (e.g., Lab internet bill)'
+                        )
                   }
                   className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
@@ -1503,7 +1694,7 @@ export function FinancePortal({
                   min={1}
                   value={amount}
                   onChange={(e) => setAmount(Number(e.target.value))}
-                  placeholder="المبلغ"
+                  placeholder={tr('المبلغ', 'Amount')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
                 />
                 <select
@@ -1511,9 +1702,9 @@ export function FinancePortal({
                   onChange={(e) => setCurrency(e.target.value as 'SDG' | 'SAR' | 'USD')}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
                 >
-                  <option value="SDG">جنيه سوداني (SDG)</option>
-                  <option value="SAR">ريال سعودي (SAR)</option>
-                  <option value="USD">دولار (USD)</option>
+                  <option value="SDG">{tr('جنيه سوداني (SDG)', 'Sudanese Pound (SDG)')}</option>
+                  <option value="SAR">{tr('ريال سعودي (SAR)', 'Saudi Riyal (SAR)')}</option>
+                  <option value="USD">{tr('دولار (USD)', 'US Dollar (USD)')}</option>
                 </select>
               </div>
 
@@ -1529,7 +1720,7 @@ export function FinancePortal({
                     Object.keys(FINANCE_CATEGORY_LABELS) as (keyof typeof FINANCE_CATEGORY_LABELS)[]
                   ).map((k) => (
                     <option key={k} value={k}>
-                      {FINANCE_CATEGORY_LABELS[k]}
+                      {financeCategoryLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -1545,7 +1736,7 @@ export function FinancePortal({
                 >
                   {(Object.keys(STAGE_LABELS) as StageFilter[]).map((k) => (
                     <option key={k} value={k}>
-                      {STAGE_LABELS[k]}
+                      {stageLabel(k)}
                     </option>
                   ))}
                 </select>
@@ -1557,16 +1748,19 @@ export function FinancePortal({
                   }
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="bank_transfer">تحويل بنكي</option>
-                  <option value="cash">نقدي</option>
-                  <option value="card">بطاقة مصرفية</option>
+                  <option value="bank_transfer">{tr('تحويل بنكي', 'Bank Transfer')}</option>
+                  <option value="cash">{tr('نقدي', 'Cash')}</option>
+                  <option value="card">{tr('بطاقة مصرفية', 'Bank Card')}</option>
                 </select>
 
                 <input
                   type="text"
                   value={receiptNumber}
                   onChange={(e) => setReceiptNumber(e.target.value)}
-                  placeholder="رقم الإيصال / السند (تلقائي إن ترك)"
+                  placeholder={tr(
+                    'رقم الإيصال / السند (تلقائي إن ترك)',
+                    'Receipt / voucher # (auto if blank)'
+                  )}
                   className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
                 />
               </div>
@@ -1578,7 +1772,7 @@ export function FinancePortal({
                     onChange={(e) => handleSelectLedgerStudent(e.target.value)}
                     className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   >
-                    <option value="">ربط بطالب مسجل</option>
+                    <option value="">{tr('ربط بطالب مسجل', 'Link to registered student')}</option>
                     {unifiedStudents.map((stu) => (
                       <option key={stu.studentCode} value={stu.studentCode}>
                         {stu.displayName} ({stu.studentCode})
@@ -1589,7 +1783,7 @@ export function FinancePortal({
                     type="text"
                     value={studentName}
                     onChange={(e) => setStudentName(e.target.value)}
-                    placeholder="اسم الطالب"
+                    placeholder={tr('اسم الطالب', 'Student Name')}
                     className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
                   <input
@@ -1603,8 +1797,8 @@ export function FinancePortal({
                     onChange={(e) => setStatus(e.target.value as 'paid' | 'pending')}
                     className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   >
-                    <option value="paid">مدفوعة ومستلمة</option>
-                    <option value="pending">معلقة / قيد السداد</option>
+                    <option value="paid">{tr('مدفوعة ومستلمة', 'Paid & Received')}</option>
+                    <option value="pending">{tr('معلقة / قيد السداد', 'Pending / Due')}</option>
                   </select>
                 </div>
               )}
@@ -1614,7 +1808,9 @@ export function FinancePortal({
                 disabled={busy}
                 className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
               >
-                {recordType === 'tuition_payment' ? 'حفظ إيصال الرسوم' : 'اعتماد قيد المنصرف'}
+                {recordType === 'tuition_payment'
+                  ? tr('حفظ إيصال الرسوم', 'Save Payment Receipt')
+                  : tr('اعتماد قيد المنصرف', 'Post Expense Entry')}
               </button>
             </form>
           )}
@@ -1623,7 +1819,7 @@ export function FinancePortal({
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                دفتر القيود المالية والرسوم
+                {tr('دفتر القيود المالية والرسوم', 'General Financial Ledger')}
               </h3>
               <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
                 <button
@@ -1633,7 +1829,7 @@ export function FinancePortal({
                     filterType === 'all' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                   }`}
                 >
-                  الكل
+                  {tr('الكل', 'All')}
                 </button>
                 <button
                   type="button"
@@ -1644,7 +1840,7 @@ export function FinancePortal({
                       : 'text-slate-600'
                   }`}
                 >
-                  دفعيات الرسوم والترحيل
+                  {tr('دفعيات الرسوم والترحيل', 'Tuition & Transport')}
                 </button>
                 <button
                   type="button"
@@ -1655,21 +1851,25 @@ export function FinancePortal({
                       : 'text-slate-600'
                   }`}
                 >
-                  المنصرفات
+                  {tr('المنصرفات', 'Expenses')}
                 </button>
               </div>
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-sm text-right">
+              <table className={`w-full text-sm ${isEn ? 'text-left' : 'text-right'}`}>
                 <thead className="border-b border-slate-200 text-xs text-slate-500">
                   <tr>
-                    <th className="py-3 font-medium">النوع والبيان</th>
-                    <th className="py-3 font-medium">البند / المرحلة والسنة</th>
-                    <th className="py-3 font-medium">رقم الإيصال</th>
-                    <th className="py-3 font-medium">الوسيلة</th>
-                    <th className="py-3 font-medium">المبلغ</th>
-                    <th className="py-3 font-medium">الحالة</th>
+                    <th className="py-3 font-medium">
+                      {tr('النوع والبيان', 'Type & Description')}
+                    </th>
+                    <th className="py-3 font-medium">
+                      {tr('البند / المرحلة والسنة', 'Category / Stage & Year')}
+                    </th>
+                    <th className="py-3 font-medium">{tr('رقم الإيصال', 'Receipt #')}</th>
+                    <th className="py-3 font-medium">{tr('الوسيلة', 'Method')}</th>
+                    <th className="py-3 font-medium">{tr('المبلغ', 'Amount')}</th>
+                    <th className="py-3 font-medium">{tr('الحالة', 'Status')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1679,18 +1879,18 @@ export function FinancePortal({
                         <p className="font-semibold text-slate-900">{rec.title}</p>
                         {rec.studentName && (
                           <p className="text-xs text-slate-500">
-                            الطالب: {rec.studentName}
+                            {tr('الطالب:', 'Student:')} {rec.studentName}
                             {rec.studentCode ? ` (${rec.studentCode})` : ''}
                           </p>
                         )}
                       </td>
                       <td className="py-3 text-xs text-slate-600">
                         <p>
-                          {FINANCE_CATEGORY_LABELS[rec.category]} · {STAGE_LABELS[rec.stage]}
+                          {financeCategoryLabel(rec.category)} · {stageLabel(rec.stage)}
                         </p>
                         {(rec.gradeLevel || rec.academicYear) && (
                           <p className="text-slate-400 mt-0.5">
-                            {rec.gradeLevel || ''}{' '}
+                            {rec.gradeLevel ? gradeLabel(rec.gradeLevel) : ''}{' '}
                             {rec.academicYear ? `· ${rec.academicYear}` : ''}
                           </p>
                         )}
@@ -1698,11 +1898,13 @@ export function FinancePortal({
                       <td className="py-3 font-mono-nums text-xs text-slate-700">
                         <p>{rec.receiptNumber}</p>
                         {rec.dueDate && (
-                          <p className="text-[11px] text-slate-400">استحقاق: {rec.dueDate}</p>
+                          <p className="text-[11px] text-slate-400">
+                            {tr('استحقاق:', 'Due:')} {rec.dueDate}
+                          </p>
                         )}
                       </td>
                       <td className="py-3 text-xs text-slate-600">
-                        {PAYMENT_METHOD_LABELS[rec.paymentMethod]}
+                        {paymentMethodLabel(rec.paymentMethod)}
                       </td>
                       <td
                         className={`py-3 font-mono-nums font-bold ${
@@ -1720,7 +1922,7 @@ export function FinancePortal({
                             className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded hover:bg-amber-100"
                           >
                             <CheckCircle className="w-3.5 h-3.5" />
-                            تأكيد السداد
+                            {tr('تأكيد السداد', 'Confirm Payment')}
                           </button>
                         ) : (
                           <span
@@ -1733,10 +1935,10 @@ export function FinancePortal({
                             }
                           >
                             {rec.status === 'paid'
-                              ? 'مدفوعة'
+                              ? tr('مدفوعة', 'Paid')
                               : rec.status === 'pending'
-                                ? 'معلقة'
-                                : 'مقيدة'}
+                                ? tr('معلقة', 'Pending')
+                                : tr('مقيدة', 'Recorded')}
                           </span>
                         )}
                       </td>
@@ -1757,10 +1959,16 @@ export function FinancePortal({
               <ShieldCheck className="w-5 h-5 text-sky-700" />
               <div>
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  إدارة الصلاحيات وتهيئة قاعدة البيانات
+                  {tr(
+                    'إدارة الصلاحيات وتهيئة قاعدة البيانات',
+                    'Role Management & Database Initialization'
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  تعيين أدوار المعلمين والمحاسبين وأولياء الأمور وتهيئة المناهج والخطط المالية.
+                  {tr(
+                    'تعيين أدوار المعلمين والمحاسبين وأولياء الأمور وتهيئة المناهج والخطط المالية.',
+                    'Assign roles for teachers, accountants, and parents, and initialize curricula and fee plans.'
+                  )}
                 </p>
               </div>
             </div>
@@ -1772,7 +1980,12 @@ export function FinancePortal({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-60"
             >
               <Database className="w-4 h-4" />
-              {seeding ? 'جاري التهيئة...' : 'حفظ البيانات الأكاديمية والمالية في Firestore'}
+              {seeding
+                ? tr('جاري التهيئة...', 'Initializing...')
+                : tr(
+                    'حفظ البيانات الأكاديمية والمالية في Firestore',
+                    'Seed Academic & Finance Data in Firestore'
+                  )}
             </button>
           </div>
 
@@ -1783,7 +1996,7 @@ export function FinancePortal({
                   <div>
                     <p className="text-sm font-semibold text-slate-900">{u.displayName}</p>
                     <p className="text-xs text-slate-500 font-mono-nums">
-                      {u.studentCode} · {STAGE_LABELS[u.stage]}
+                      {u.studentCode} · {stageLabel(u.stage)}
                     </p>
                   </div>
                   <select
@@ -1793,7 +2006,7 @@ export function FinancePortal({
                   >
                     {(Object.keys(ROLE_LABELS) as UserRole[]).map((roleKey) => (
                       <option key={roleKey} value={roleKey}>
-                        {ROLE_LABELS[roleKey]}
+                        {roleLabel(roleKey)}
                       </option>
                     ))}
                   </select>

@@ -12,6 +12,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import { resizeLogoFileToDataUrl, upsertLocalInstitution } from '../lib/studentAuth';
 import {
@@ -31,17 +32,17 @@ interface PartnerInstitutionsPortalProps {
   onOpenLoginModal: (initialTab?: 'institution' | 'student_code' | 'google') => void;
 }
 
-const ACCENT_HEX: Record<InstitutionAccent, { bg: string; sub: string; label: string }> = {
-  sky: { bg: '#0369a1', sub: '#bae6fd', label: 'أزرق سماوي' },
-  emerald: { bg: '#047857', sub: '#a7f3d0', label: 'أخضر زمردي' },
-  indigo: { bg: '#3730a3', sub: '#c7d2fe', label: 'نيلي أكاديمي' },
-  amber: { bg: '#b45309', sub: '#fde68a', label: 'ذهبي عنبري' },
-  red: { bg: '#b91c1c', sub: '#fecaca', label: 'أحمر قيادي' },
+const ACCENT_HEX: Record<InstitutionAccent, { bg: string; sub: string; ar: string; en: string }> = {
+  sky: { bg: '#0369a1', sub: '#bae6fd', ar: 'أزرق سماوي', en: 'Sky Blue' },
+  emerald: { bg: '#047857', sub: '#a7f3d0', ar: 'أخضر زمردي', en: 'Emerald Green' },
+  indigo: { bg: '#3730a3', sub: '#c7d2fe', ar: 'نيلي أكاديمي', en: 'Academic Indigo' },
+  amber: { bg: '#b45309', sub: '#fde68a', ar: 'ذهبي عنبري', en: 'Amber Gold' },
+  red: { bg: '#b91c1c', sub: '#fecaca', ar: 'أحمر قيادي', en: 'Executive Red' },
 };
 
 function buildGeneratedSvgLogo(name: string, code: string, accent: InstitutionAccent): string {
   const palette = ACCENT_HEX[accent] || ACCENT_HEX.sky;
-  const safeTitle = (name.trim() || 'مؤسسة تعليمية').slice(0, 20);
+  const safeTitle = (name.trim() || 'Madarik Partner').slice(0, 20);
   const safeCode = (code.trim() || 'PARTNER').slice(0, 18);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 68"><rect width="200" height="68" rx="10" fill="${palette.bg}"/><circle cx="34" cy="34" r="18" fill="#ffffff" opacity="0.18"/><path d="M24 38l10-14 10 14M28 33h12" stroke="#ffffff" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="124" y="32" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="13" font-weight="bold">${safeTitle}</text><text x="124" y="49" text-anchor="middle" fill="${palette.sub}" font-family="sans-serif" font-size="9">${safeCode}</text></svg>`;
   return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
@@ -56,6 +57,7 @@ export function PartnerInstitutionsPortal({
   onOpenLoginModal,
 }: PartnerInstitutionsPortalProps) {
   const { user, isAdmin } = useAuth();
+  const { isEn, tr, agreementLabel } = useLanguage();
 
   const [mode, setMode] = useState<'edit' | 'create'>('edit');
   const [editingCode, setEditingCode] = useState<string>(
@@ -113,8 +115,8 @@ export function PartnerInstitutionsPortal({
     setName('');
     setSubtitle('');
     setLogoUrl('');
-    setCity('الخرطوم');
-    setStagesCovered('الابتدائية · المتوسطة · الثانوية');
+    setCity(tr('الخرطوم', 'Khartoum'));
+    setStagesCovered(tr('الابتدائية · المتوسطة · الثانوية', 'Primary · Middle · Secondary'));
     setAgreementStatus('trial');
     setAccentColor('sky');
     setNotice(null);
@@ -128,9 +130,18 @@ export function PartnerInstitutionsPortal({
     try {
       const optimized = await resizeLogoFileToDataUrl(file);
       setLogoUrl(optimized);
-      setNotice('تم تجهيز الشعار المرفوع بنجاح. اضغط «حفظ التعديلات» لاعتماده للمؤسسة.');
+      setNotice(
+        tr(
+          'تم تجهيز الشعار المرفوع بنجاح. اضغط «حفظ التعديلات» لاعتماده للمؤسسة.',
+          'Uploaded logo is ready. Click "Save Changes" to apply it to the institution.',
+        ),
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'تعذر تحميل ملف الشعار.');
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : tr('تعذر تحميل ملف الشعار.', 'Could not load the logo file.'),
+      );
     }
   };
 
@@ -142,11 +153,16 @@ export function PartnerInstitutionsPortal({
     const cleanCode = partnerCode.trim().toUpperCase();
     const cleanName = clampText(name, 100);
     if (!cleanCode || cleanCode.length < 3 || !VALIDATION_LIMITS.CODE_PATTERN.test(cleanCode)) {
-      setErrorMsg('كود المؤسسة يجب أن يتكون من 3 أحرف إنجليزية وأرقام على الأقل (مثال: ALNOOR-EDU).');
+      setErrorMsg(
+        tr(
+          'كود المؤسسة يجب أن يتكون من 3 أحرف إنجليزية وأرقام على الأقل (مثال: ALNOOR-EDU).',
+          'Partner code must be at least 3 English letters/numbers (e.g. ALNOOR-EDU).',
+        ),
+      );
       return;
     }
     if (cleanName.length < 2) {
-      setErrorMsg('أدخل اسم المؤسسة التربوية كاملاً.');
+      setErrorMsg(tr('أدخل اسم المؤسسة التربوية كاملاً.', 'Enter the full institution name.'));
       return;
     }
 
@@ -203,7 +219,12 @@ export function PartnerInstitutionsPortal({
       setMode('edit');
       setEditingCode(cleanCode);
       setLogoUrl(resolvedLogo);
-      setNotice(`تم حفظ وتفعيل شعار وبيانات مؤسسة «${cleanName}» على المنصة.`);
+      setNotice(
+        tr(
+          `تم حفظ وتفعيل شعار وبيانات مؤسسة «${cleanName}» على المنصة.`,
+          `Saved and activated branding & logo for "${cleanName}".`,
+        ),
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, `partner_institutions/${cleanCode}`);
     } finally {
@@ -229,17 +250,29 @@ export function PartnerInstitutionsPortal({
           )}
           <div className="space-y-1">
             <p className="text-xs font-medium text-sky-700">
-              بوابة تسويق المنصة وتخصيص هوية المؤسسات التربوية المتعاقدة
+              {tr(
+                'بوابة تسويق المنصة وتخصيص هوية المؤسسات التربوية المتعاقدة',
+                'Platform White-Label & Partner Institution Branding Portal',
+              )}
             </p>
             <h2 className="text-xl font-bold text-slate-900 font-display">
               {activeInstitution
-                ? `المؤسسة المفعّلة حالياً: ${activeInstitution.name}`
-                : 'الهوية الافتراضية: منصة مدارك التعليمية (شركة البرجوب للحلول الرقمية)'}
+                ? tr(
+                    `المؤسسة المفعّلة حالياً: ${activeInstitution.name}`,
+                    `Active Institution: ${activeInstitution.name}`,
+                  )
+                : tr(
+                    'الهوية الافتراضية: منصة مدارك التعليمية (شركة البرجوب للحلول الرقمية)',
+                    'Default Identity: Madarik Educational Platform (Albarajoub Digital Solutions)',
+                  )}
             </h2>
             <p className="text-xs text-slate-600">
               {activeInstitution
-                ? `${activeInstitution.city || 'السودان'} · كود المؤسسة ${activeInstitution.partnerCode} · ${INSTITUTION_AGREEMENT_LABELS[activeInstitution.agreementStatus]}`
-                : 'اختر مؤسسة متعاقدة أو أضف مؤسسة جديدة وعدّل شعارها لعرضها فورياً لعملاء التسويق.'}
+                ? `${activeInstitution.city || tr('السودان', 'Sudan')} · ${tr('كود المؤسسة', 'Code')} ${activeInstitution.partnerCode} · ${agreementLabel(activeInstitution.agreementStatus)}`
+                : tr(
+                    'اختر مؤسسة متعاقدة أو أضف مؤسسة جديدة وعدّل شعارها لعرضها فورياً لعملاء التسويق.',
+                    'Select a partner institution or add a new one and customize its logo for live demos.',
+                  )}
             </p>
           </div>
         </div>
@@ -251,7 +284,7 @@ export function PartnerInstitutionsPortal({
             className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
           >
             <LogIn className="w-4 h-4" />
-            فتح شاشة دخول المؤسسات
+            {tr('فتح شاشة دخول المؤسسات', 'Open Institution Sign-In')}
           </button>
           {activeInstitution && (
             <button
@@ -260,7 +293,7 @@ export function PartnerInstitutionsPortal({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200 transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              العودة لشعار مدارك الافتراضي
+              {tr('العودة لشعار مدارك الافتراضي', 'Reset to Default Madarik Logo')}
             </button>
           )}
         </div>
@@ -285,10 +318,13 @@ export function PartnerInstitutionsPortal({
           <div className="bg-white border border-slate-200 rounded-xl p-5 flex items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900 font-display">
-                المؤسسات التربوية المسجلة ({institutions.length})
+                {tr('المؤسسات التربوية المسجلة', 'Registered Institutions')} ({institutions.length})
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                فعّل أي مؤسسة أو اضغط لتعديل شعارها فوراً.
+                {tr(
+                  'فعّل أي مؤسسة أو اضغط لتعديل شعارها فوراً.',
+                  'Activate any institution or edit its logo immediately.',
+                )}
               </p>
             </div>
             <button
@@ -297,7 +333,7 @@ export function PartnerInstitutionsPortal({
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              مؤسسة جديدة
+              {tr('مؤسسة جديدة', 'New Partner')}
             </button>
           </div>
 
@@ -332,12 +368,12 @@ export function PartnerInstitutionsPortal({
                       <div className="min-w-0">
                         <h4 className="text-sm font-bold text-slate-900 truncate">{inst.name}</h4>
                         <p className="text-xs text-slate-500 font-mono-nums">
-                          {inst.partnerCode} · {inst.city || 'السودان'}
+                          {inst.partnerCode} · {inst.city || tr('السودان', 'Sudan')}
                         </p>
                       </div>
                     </div>
                     <span className="text-[11px] font-medium text-slate-600 shrink-0">
-                      {INSTITUTION_AGREEMENT_LABELS[inst.agreementStatus]}
+                      {agreementLabel(inst.agreementStatus)}
                     </span>
                   </div>
 
@@ -355,7 +391,9 @@ export function PartnerInstitutionsPortal({
                           : 'bg-sky-700 text-white hover:bg-sky-800'
                       }`}
                     >
-                      {isSelected ? 'مفعّلة الآن (اضغط للإلغاء)' : 'الدخول وتفعيل الشعار'}
+                      {isSelected
+                        ? tr('مفعّلة الآن (اضغط للإلغاء)', 'Active (Click to Deactivate)')
+                        : tr('الدخول وتفعيل الشعار', 'Activate Logo & Branding')}
                     </button>
                     <button
                       type="button"
@@ -363,7 +401,7 @@ export function PartnerInstitutionsPortal({
                       className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
                     >
                       <ImageIcon className="w-3.5 h-3.5" />
-                      تعديل الشعار والبيانات
+                      {tr('تعديل الشعار والبيانات', 'Edit Logo & Details')}
                     </button>
                   </div>
                 </div>
@@ -382,8 +420,11 @@ export function PartnerInstitutionsPortal({
               <Palette className="w-5 h-5 text-sky-700" />
               <h3 className="text-lg font-bold text-slate-900 font-display">
                 {mode === 'create'
-                  ? 'إضافة مؤسسة تربوية متعاقدة جديدة'
-                  : `تعديل شعار وبيانات: ${editingTarget?.name || partnerCode}`}
+                  ? tr('إضافة مؤسسة تربوية متعاقدة جديدة', 'Add New Partner Institution')
+                  : tr(
+                      `تعديل شعار وبيانات: ${editingTarget?.name || partnerCode}`,
+                      `Edit Branding: ${editingTarget?.name || partnerCode}`,
+                    )}
               </h3>
             </div>
             {mode === 'create' && institutions.length > 0 && (
@@ -392,7 +433,7 @@ export function PartnerInstitutionsPortal({
                 onClick={() => loadInstitutionIntoForm(institutions[0])}
                 className="text-xs text-sky-700 hover:underline"
               >
-                تعديل مؤسسة قائمة بدلاً من ذلك
+                {tr('تعديل مؤسسة قائمة بدلاً من ذلك', 'Edit an existing institution instead')}
               </button>
             )}
           </div>
@@ -400,7 +441,7 @@ export function PartnerInstitutionsPortal({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-1">
               <label className="block text-xs font-medium text-slate-700">
-                كود دخول المؤسسة (Partner Code)
+                {tr('كود دخول المؤسسة (Partner Code)', 'Partner Code')}
               </label>
               <input
                 type="text"
@@ -417,7 +458,7 @@ export function PartnerInstitutionsPortal({
 
             <div className="md:col-span-2 space-y-1">
               <label className="block text-xs font-medium text-slate-700">
-                اسم المؤسسة التربوية / المدرسة / الجامعة
+                {tr('اسم المؤسسة التربوية / المدرسة / الجامعة', 'Institution / School / University Name')}
               </label>
               <input
                 type="text"
@@ -425,7 +466,7 @@ export function PartnerInstitutionsPortal({
                 minLength={2}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="مثال: مدارس المعارف الأهلية النموذجية"
+                placeholder={tr('مثال: مدارس المعارف الأهلية النموذجية', 'e.g. Al-Maaref Model Schools')}
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
               />
             </div>
@@ -434,23 +475,28 @@ export function PartnerInstitutionsPortal({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2 space-y-1">
               <label className="block text-xs font-medium text-slate-700">
-                الشعار اللفظي أو الوصف التعريفي للمؤسسة
+                {tr('الشعار اللفظي أو الوصف التعريفي للمؤسسة', 'Tagline or Short Description')}
               </label>
               <input
                 type="text"
                 value={subtitle}
                 onChange={(e) => setSubtitle(e.target.value)}
-                placeholder="مثال: بيئة رقمية متكاملة للتفوق التربوي والعلمي"
+                placeholder={tr(
+                  'مثال: بيئة رقمية متكاملة للتفوق التربوي والعلمي',
+                  'e.g. Integrated digital environment for academic excellence',
+                )}
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
               />
             </div>
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">المدينة / الفرع</label>
+              <label className="block text-xs font-medium text-slate-700">
+                {tr('المدينة / الفرع', 'City / Branch')}
+              </label>
               <input
                 type="text"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
-                placeholder="الخرطوم"
+                placeholder={tr('الخرطوم', 'Khartoum')}
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
               />
             </div>
@@ -458,7 +504,9 @@ export function PartnerInstitutionsPortal({
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">حالة الاتفاقية</label>
+              <label className="block text-xs font-medium text-slate-700">
+                {tr('حالة الاتفاقية', 'Agreement Status')}
+              </label>
               <select
                 value={agreementStatus}
                 onChange={(e) => setAgreementStatus(e.target.value as InstitutionAgreementStatus)}
@@ -467,7 +515,7 @@ export function PartnerInstitutionsPortal({
                 {(Object.keys(INSTITUTION_AGREEMENT_LABELS) as InstitutionAgreementStatus[]).map(
                   (k) => (
                     <option key={k} value={k}>
-                      {INSTITUTION_AGREEMENT_LABELS[k]}
+                      {agreementLabel(k)}
                     </option>
                   ),
                 )}
@@ -475,7 +523,9 @@ export function PartnerInstitutionsPortal({
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">لون الشعار والهوية</label>
+              <label className="block text-xs font-medium text-slate-700">
+                {tr('لون الشعار والهوية', 'Brand Accent Color')}
+              </label>
               <select
                 value={accentColor}
                 onChange={(e) => setAccentColor(e.target.value as InstitutionAccent)}
@@ -483,19 +533,21 @@ export function PartnerInstitutionsPortal({
               >
                 {(Object.keys(ACCENT_HEX) as InstitutionAccent[]).map((c) => (
                   <option key={c} value={c}>
-                    {ACCENT_HEX[c].label}
+                    {isEn ? ACCENT_HEX[c].en : ACCENT_HEX[c].ar}
                   </option>
                 ))}
               </select>
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-medium text-slate-700">المراحل المشمولة</label>
+              <label className="block text-xs font-medium text-slate-700">
+                {tr('المراحل المشمولة', 'Stages Covered')}
+              </label>
               <input
                 type="text"
                 value={stagesCovered}
                 onChange={(e) => setStagesCovered(e.target.value)}
-                placeholder="الابتدائية · المتوسطة · الثانوية"
+                placeholder={tr('الابتدائية · المتوسطة · الثانوية', 'Primary · Middle · Secondary')}
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
               />
             </div>
@@ -505,15 +557,20 @@ export function PartnerInstitutionsPortal({
           <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h4 className="text-sm font-bold text-slate-900">تعديل ورفع شعار المؤسسة</h4>
+                <h4 className="text-sm font-bold text-slate-900">
+                  {tr('تعديل ورفع شعار المؤسسة', 'Upload or Generate Institution Logo')}
+                </h4>
                 <p className="text-xs text-slate-500">
-                  ارفع صورة شعار المؤسسة مباشرة (PNG / JPG / SVG)، أو أدخل رابط الصورة، أو ولّد شعاراً باسمها.
+                  {tr(
+                    'ارفع صورة شعار المؤسسة مباشرة (PNG / JPG / SVG)، أو أدخل رابط الصورة، أو ولّد شعاراً باسمها.',
+                    'Upload a PNG/JPG/SVG logo, paste an image URL, or auto-generate an emblem.',
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <label className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
-                  <span>رفع صورة شعار</span>
+                  <span>{tr('رفع صورة شعار', 'Upload Logo')}</span>
                   <input
                     type="file"
                     accept="image/*"
@@ -524,12 +581,18 @@ export function PartnerInstitutionsPortal({
                 <button
                   type="button"
                   onClick={() =>
-                    setLogoUrl(buildGeneratedSvgLogo(name || 'مؤسسة تعليمية', partnerCode, accentColor))
+                    setLogoUrl(
+                      buildGeneratedSvgLogo(
+                        name || tr('مؤسسة تعليمية', 'Partner School'),
+                        partnerCode,
+                        accentColor,
+                      ),
+                    )
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-200 rounded-lg hover:bg-slate-100"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-sky-700" />
-                  توليد شعار باسم المؤسسة
+                  {tr('توليد شعار باسم المؤسسة', 'Generate Emblem')}
                 </button>
               </div>
             </div>
@@ -539,40 +602,49 @@ export function PartnerInstitutionsPortal({
               dir="ltr"
               value={logoUrl}
               onChange={(e) => setLogoUrl(e.target.value)}
-              placeholder="https://example.com/school-logo.png أو يتم تعبئته تلقائياً عند الرفع"
+              placeholder={tr(
+                'https://example.com/school-logo.png أو يتم تعبئته تلقائياً عند الرفع',
+                'https://example.com/school-logo.png (or auto-filled on upload)',
+              )}
               className="w-full p-2.5 text-xs bg-white border border-slate-200 rounded-lg text-left font-mono-nums"
             />
 
             {/* Live Header Preview */}
             <div className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-2">
               <p className="text-[11px] font-medium text-slate-500">
-                معاينة الشعار كما سيظهر في شريط المنصة وواجهة الدخول:
+                {tr(
+                  'معاينة الشعار كما سيظهر في شريط المنصة وواجهة الدخول:',
+                  'Live preview of how the logo appears in the header & sign-in modal:',
+                )}
               </p>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   {logoUrl.trim() ? (
                     <img
                       src={logoUrl}
-                      alt={name || 'شعار المؤسسة'}
+                      alt={name || tr('شعار المؤسسة', 'Institution logo')}
                       className="h-11 w-auto max-w-[170px] object-contain rounded border border-slate-100"
                     />
                   ) : (
                     <div className="h-11 w-24 rounded bg-slate-100 border border-dashed border-slate-300 flex items-center justify-center text-[11px] text-slate-500">
-                      بدون صورة بعد
+                      {tr('بدون صورة بعد', 'No image yet')}
                     </div>
                   )}
                   <div>
                     <p className="text-sm font-bold text-slate-900">
-                      {name.trim() || 'اسم المؤسسة التربوية'}
+                      {name.trim() || tr('اسم المؤسسة التربوية', 'Institution Name')}
                     </p>
                     <p className="text-[11px] text-slate-500">
-                      مدعوم من منصة مدارك التعليمية · شركة البرجوب للحلول الرقمية
+                      {tr(
+                        'مدعوم من منصة مدارك التعليمية · شركة البرجوب للحلول الرقمية',
+                        'Powered by Madarik Educational Platform · Albarajoub Digital Solutions',
+                      )}
                     </p>
                   </div>
                 </div>
                 <img
                   src="/assets/aistudio/logoADSnew_598ef142.png"
-                  alt="مدارك التعليمية — البرجوب"
+                  alt={tr('مدارك التعليمية — البرجوب', 'Madarik — Albarajoub')}
                   className="h-8 w-auto object-contain opacity-85"
                 />
               </div>
@@ -585,10 +657,10 @@ export function PartnerInstitutionsPortal({
             className="w-full py-2.5 px-5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
           >
             {busy
-              ? 'جاري الحفظ وتحديث الشعار...'
+              ? tr('جاري الحفظ وتحديث الشعار...', 'Saving and updating branding...')
               : mode === 'create'
-                ? 'حفظ المؤسسة المتعاقدة وتفعيل شعارها'
-                : 'حفظ تعديلات الشعار والبيانات وتفعيلها'}
+                ? tr('حفظ المؤسسة المتعاقدة وتفعيل شعارها', 'Save Partner & Activate Logo')
+                : tr('حفظ تعديلات الشعار والبيانات وتفعيلها', 'Save & Activate Branding Changes')}
           </button>
         </form>
       </div>

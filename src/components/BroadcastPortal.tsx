@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   addDoc,
   collection,
@@ -9,7 +9,12 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpenCheck,
+  CheckCircle2,
   Headphones,
+  Info,
   Mic,
   Pause,
   Play,
@@ -22,12 +27,12 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import { PLATFORM_IMAGES } from '../lib/seedCurriculum';
 import {
   BroadcastChannel,
   ChannelSettings,
-  STAGE_LABELS,
   StageFilter,
   UserProfile,
   VALIDATION_LIMITS,
@@ -41,11 +46,23 @@ interface BroadcastPortalProps {
   onRefresh: () => Promise<void>;
 }
 
-const TYPE_LABELS: Record<BroadcastChannel['channelType'], string> = {
-  tv: 'محاضرة / قناة مرئية',
-  radio: 'إذاعة مدرسية',
-  podcast: 'بودكاست تعليمي',
-};
+function getEmbedVideoUrl(url: string): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  // YouTube watch / short / embed links
+  const ytMatch = trimmed.match(
+    /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+  );
+  if (ytMatch) {
+    return `https://www.youtube.com/embed/${ytMatch[1]}`;
+  }
+  // Vimeo links
+  const vimeoMatch = trimmed.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  if (vimeoMatch) {
+    return `https://player.vimeo.com/video/${vimeoMatch[1]}`;
+  }
+  return null;
+}
 
 export function BroadcastPortal({
   broadcasts,
@@ -55,8 +72,15 @@ export function BroadcastPortal({
   onRefresh,
 }: BroadcastPortalProps) {
   const { user, profile, isAdmin, signInWithGoogle } = useAuth();
+  const { isEn, tr, stageLabel } = useLanguage();
   const isChannelManager = isAdmin || profile?.role === 'channel_manager';
   const canBroadcast = isChannelManager || profile?.role === 'teacher';
+
+  const typeLabels: Record<BroadcastChannel['channelType'], string> = {
+    tv: tr('محاضرة / قناة مرئية', 'Video Lecture / Channel'),
+    radio: tr('إذاعة مدرسية', 'School Radio'),
+    podcast: tr('بودكاست تعليمي', 'Educational Podcast'),
+  };
 
   const [channelFilter, setChannelFilter] = useState<'all' | 'tv' | 'radio' | 'podcast'>('all');
   const [activeBroadcast, setActiveBroadcast] = useState<BroadcastChannel | null>(null);
@@ -65,14 +89,17 @@ export function BroadcastPortal({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const oscRef = useRef<OscillatorNode | null>(null);
 
-  // Studio upload & management UI states
-  const [studioPanel, setStudioPanel] = useState<'none' | 'upload' | 'manager'>('none');
+  // Studio upload, guide & management UI states
+  const [studioPanel, setStudioPanel] = useState<'none' | 'upload' | 'manager' | 'guide'>('guide');
+  const [guideTab, setGuideTab] = useState<'podcast' | 'tv' | 'radio'>('podcast');
   const [title, setTitle] = useState('');
   const [channelType, setChannelType] = useState<BroadcastChannel['channelType']>('tv');
   const [stage, setStage] = useState<StageFilter>('high');
   const [subject, setSubject] = useState('');
   const [durationMinutes, setDurationMinutes] = useState(30);
-  const [scheduleTime, setScheduleTime] = useState('متاح للمشاهدة والاستماع');
+  const [scheduleTime, setScheduleTime] = useState(
+    tr('متاح للمشاهدة والاستماع', 'Available on demand'),
+  );
   const [streamUrl, setStreamUrl] = useState('');
   const [mediaFileName, setMediaFileName] = useState('');
   const [localMediaPreviewUrl, setLocalMediaPreviewUrl] = useState<Record<string, string>>({});
@@ -88,7 +115,7 @@ export function BroadcastPortal({
   );
   const [managerName, setManagerName] = useState(channelSettings?.managerName || '');
   const [managerTitle, setManagerTitle] = useState(
-    channelSettings?.managerTitle || 'مشرف البث والإذاعة المدرسية',
+    channelSettings?.managerTitle || tr('مشرف البث والإذاعة المدرسية', 'Channel & Radio Supervisor'),
   );
   const [shiftNote, setShiftNote] = useState(channelSettings?.shiftNote || '');
 
@@ -101,6 +128,10 @@ export function BroadcastPortal({
   const currentItem = activeBroadcast || visibleBroadcasts[0] || broadcasts[0] || null;
   const activeSessionPreviewUrl = currentItem ? localMediaPreviewUrl[currentItem.id] : '';
   const playableMediaUrl = activeSessionPreviewUrl || currentItem?.streamUrl || '';
+  const embedVideoUrl = useMemo(
+    () => (currentItem?.channelType === 'tv' && !activeSessionPreviewUrl ? getEmbedVideoUrl(playableMediaUrl) : null),
+    [currentItem?.channelType, activeSessionPreviewUrl, playableMediaUrl],
+  );
 
   useEffect(() => {
     if (!isPlayingRadio) return;
@@ -124,6 +155,26 @@ export function BroadcastPortal({
       }
     };
   }, []);
+
+  const openUploadForType = (targetType: BroadcastChannel['channelType']) => {
+    setChannelType(targetType);
+    setGuideTab(targetType);
+    if (targetType === 'radio') {
+      setIsLive(true);
+      setScheduleTime(tr('بث مباشر الآن / صباحياً 07:30', 'Live now / Daily 07:30 AM'));
+    } else if (targetType === 'podcast') {
+      setIsLive(false);
+      setScheduleTime(tr('حلقة صوتية متاحة عند الطلب', 'On-demand audio episode'));
+    } else {
+      setIsLive(false);
+      setScheduleTime(tr('محاضرة متاحة للمشاهدة', 'Available to watch'));
+    }
+    if (!user) {
+      signInWithGoogle();
+      return;
+    }
+    setStudioPanel('upload');
+  };
 
   const toggleRadioAudio = () => {
     if (isPlayingRadio) {
@@ -212,7 +263,12 @@ export function BroadcastPortal({
       setMediaFileName('');
       setSummary('');
       setIsLive(false);
-      setNotice('تم نشر المحاضرة / البودكاست في القناة والإذاعة بنجاح.');
+      setNotice(
+        tr(
+          'تم نشر المحتوى في القناة والإذاعة بنجاح.',
+          'Published successfully to the Channel & Radio.',
+        ),
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'broadcasts');
@@ -271,7 +327,12 @@ export function BroadcastPortal({
         updatedAt: serverTimestamp(),
       });
 
-      setNotice(`تم تعيين ${resolvedName} موظفاً مسؤولاً عن إدارة القناة والإذاعة.`);
+      setNotice(
+        tr(
+          `تم تعيين ${resolvedName} موظفاً مسؤولاً عن إدارة القناة والإذاعة.`,
+          `${resolvedName} has been assigned as the Channel & Radio Manager.`,
+        ),
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'channel_settings/main');
@@ -286,6 +347,168 @@ export function BroadcastPortal({
     return <Mic className="w-4 h-4 text-amber-700 mt-1 shrink-0" />;
   };
 
+  const guideContent: Record<
+    'podcast' | 'tv' | 'radio',
+    {
+      title: string;
+      subtitle: string;
+      formats: string;
+      buttonLabel: string;
+      steps: { title: string; detail: string }[];
+      tip: string;
+    }
+  > = {
+    podcast: {
+      title: tr('كيف أرفع بودكاست تعليمي؟', 'How to Upload an Educational Podcast'),
+      subtitle: tr(
+        'مناسب للحلقات الصوتية، مراجعات الامتحانات، والمناقشات التربوية المسجلة.',
+        'Ideal for audio lessons, exam reviews, and recorded educational discussions.',
+      ),
+      formats: tr('الصيغ المدعومة: MP3 / M4A / WAV أو رابط صوت مباشر', 'Supported: MP3 / M4A / WAV or direct audio URL'),
+      buttonLabel: tr('ابدأ رفع بودكاست الآن', 'Start Uploading a Podcast'),
+      steps: [
+        {
+          title: tr('1. تجهيز الحلقة الصوتية', '1. Prepare the Audio Episode'),
+          detail: tr(
+            'سجّل الحلقة بهاتفك أو برنامج Audacity بصيغة MP3 أو M4A واضبط الصوت ليكون واضحاً ومختصراً (5 إلى 45 دقيقة).',
+            'Record using your phone or Audacity in MP3/M4A format with clear audio (recommended 5–45 minutes).',
+          ),
+        },
+        {
+          title: tr('2. رفع الملف للحصول على رابط دائم', '2. Host the Audio for a Permanent Link'),
+          detail: tr(
+            'ارفع ملف MP3 إلى Archive.org أو استضافتك (cPanel) أو رابط سحابي مباشر، وانسخ الرابط الذي يبدأ بـ https:// حتى يسمعه جميع الطلاب من أي جهاز.',
+            'Upload the MP3 to Archive.org, your cPanel hosting, or direct cloud storage and copy the https:// direct link so all students can listen across devices.',
+          ),
+        },
+        {
+          title: tr('3. فتح نموذج الرفع واختيار "بودكاست تعليمي"', '3. Open Upload Form & Select "Podcast"'),
+          detail: tr(
+            'أدخل عنوان الحلقة والمادة والمرحلة الدراسية والمدة، والصق الرابط في خانة رابط الصوت (أو اختر ملفاً من جهازك للمعاينة الفورية).',
+            'Enter episode title, subject, academic stage, and duration. Paste the audio URL (or select a local file for instant studio preview).',
+          ),
+        },
+        {
+          title: tr('4. النشر والاستماع داخل المنصة', '4. Publish & Listen In-App'),
+          detail: tr(
+            'اضغط "نشر في القناة والإذاعة" لتظهر الحلقة فوراً ضمن قائمة البودكاست مع مشغّل صوتي مدمج للطلبة.',
+            'Click Publish to list the episode immediately under Podcasts with an embedded audio player for students.',
+          ),
+        },
+      ],
+      tip: tr(
+        'ملاحظة: اختيار ملف صوت من جهازك يتيح لك تجربته فوراً أثناء الجلسة، أما إدخال رابط مباشر (https://...) فيضمن استمرار تشغيله لجميع الطلاب دائماً.',
+        'Tip: Picking a local file previews it immediately in your current session; pasting a direct https:// URL makes it playable permanently for all students.',
+      ),
+    },
+    tv: {
+      title: tr('كيف أرفع محاضرة مرئية على القناة؟', 'How to Upload a Video Lecture'),
+      subtitle: tr(
+        'يدعم روابط YouTube (العامة أو غير المدرجة) وVimeo وملفات الفيديو MP4 المباشرة.',
+        'Supports YouTube (public or unlisted), Vimeo, and direct MP4 video links.',
+      ),
+      formats: tr('الصيغ المدعومة: رابط YouTube / Vimeo أو MP4 مباشر', 'Supported: YouTube / Vimeo URL or direct MP4'),
+      buttonLabel: tr('ابدأ رفع محاضرة مرئية', 'Start Uploading a Lecture'),
+      steps: [
+        {
+          title: tr('1. تسجيل المحاضرة وتصويرها', '1. Record the Lecture'),
+          detail: tr(
+            'صوّر الدرس أفقياً (16:9) بصيغة MP4 بجودة 720p أو 1080p مع صوت واضح وإضاءة مناسبة للشرح أو السبورة.',
+            'Record in landscape (16:9) MP4 at 720p/1080p with clear audio and good lighting for slides or whiteboard.',
+          ),
+        },
+        {
+          title: tr('2. رفع الفيديو على YouTube أو استضافتك', '2. Upload to YouTube, Vimeo, or Cloud Host'),
+          detail: tr(
+            'الخيار الأسرع والمجاني هو رفع الفيديو على قناة YouTube الخاصة بالمؤسسة (Unlisted / غير مدرج لحصره بالطلاب)، ثم نسخ رابط الفيديو.',
+            'The fastest free option is uploading to your institution’s YouTube channel (set to Unlisted to keep it private to students) and copying the link.',
+          ),
+        },
+        {
+          title: tr('3. اختيار "محاضرة مرئية على القناة"', '3. Select "Video Lecture / Channel"'),
+          detail: tr(
+            'أدخل عنوان الدرس والمادة والمرحلة والمدة وملخصاً قصيراً لمحاور المحاضرة، ثم الصق رابط YouTube أو Vimeo أو MP4.',
+            'Fill in lesson title, subject, stage, duration, and summary, then paste the YouTube, Vimeo, or MP4 link.',
+          ),
+        },
+        {
+          title: tr('4. التشغيل التلقائي داخل مشغّل القناة', '4. Automatic Playback in the Channel Player'),
+          detail: tr(
+            'بمجرد النشر سيُعرَض الفيديو مباشرة داخل مشغّل القناة التعليمية دون أن يحتاج الطالب لمغادرة المنصة.',
+            'Once published, the video embeds directly inside the channel player so students watch without leaving the platform.',
+          ),
+        },
+      ],
+      tip: tr(
+        'نصيحة: اجعل فيديو YouTube بحالة "غير مدرج (Unlisted)" وليس "خاص (Private)" حتى يتمكن كل الطلاب داخل المنصة من تشغيله بسلاسة.',
+        'Tip: Set YouTube visibility to Unlisted (not Private) so students can play the lecture seamlessly inside the platform.',
+      ),
+    },
+    radio: {
+      title: tr('كيف أرفع أو أشغّل بثاً إذاعياً؟', 'How to Upload or Run a Radio Broadcast'),
+      subtitle: tr(
+        'طريقتان مرنتان: بث إذاعي مباشر (Live Stream) أو جدولة برنامج إذاعي مسجل (MP3).',
+        'Two flexible modes: Live Radio Stream URL or a scheduled recorded program (MP3).',
+      ),
+      formats: tr('الصيغ المدعومة: رابط بث حي Icecast / AzuraCast / MP3 أو حلقة مسجلة', 'Supported: Icecast / AzuraCast / MP3 stream or recorded audio'),
+      buttonLabel: tr('ابدأ رفع بث إذاعي', 'Start a Radio Broadcast'),
+      steps: [
+        {
+          title: tr('1. للبث الإذاعي المباشر (Live Audio Stream)', '1. For Live Radio Streaming'),
+          detail: tr(
+            'استخدم خدمة بث صوتي مثل AzuraCast أو Icecast أو Radio.co أو Shoutcast للحصول على رابط بث حي بصيغة https://... ثم ضعه في خانة رابط البث.',
+            'Use a streaming service like AzuraCast, Icecast, Shoutcast, or Radio.co to get an https:// live audio URL and paste it in the stream URL box.',
+          ),
+        },
+        {
+          title: tr('2. أو للبرنامج الإذاعي المسجل (الطابور الصباحي)', '2. Or for Recorded Morning Radio Programs'),
+          detail: tr(
+            'سجّل فقرات الإذاعة (القرآن، الكلمة الصباحية، أخبار التفوق) في ملف MP3 واحد، ارفعه برابط مباشر، واكتب موعد البث مثل "يومياً 07:30 صباحاً".',
+            'Combine morning segments into one MP3 file, host it with a direct URL, and set the schedule time (e.g., "Daily 07:30 AM").',
+          ),
+        },
+        {
+          title: tr('3. تفعيل حالة "مباشر الآن"', '3. Toggle "Go Live Now"'),
+          detail: tr(
+            'في نموذج الرفع اختر "برنامج إذاعة مدرسية" وفعّل خيار "تفعيل كبث مباشر الآن"، ويمكن لموظف إدارة القناة إيقاف أو تشغيل البث المباشر في أي وقت بزر واحد من القائمة.',
+            'Choose "School Radio" and check "Go Live Now". The assigned Channel Manager can toggle live status on or off anytime with one click from the schedule list.',
+          ),
+        },
+        {
+          title: tr('4. تعيين موظف لإدارة الإذاعة والقناة', '4. Assign a Dedicated Channel Manager'),
+          detail: tr(
+            'من زر "تعيين موظف لإدارة القناة" أعلى الصفحة، يحدد مدير النظام موظفاً مسؤولاً لإدارة الجداول وتشغيل البث ومراجعة الحلقات.',
+            'Using the "Assign Channel Manager" button above, the System Admin designates a staff member to manage schedules, live toggles, and episode reviews.',
+          ),
+        },
+      ],
+      tip: tr(
+        'مهم: لكي يُسمع البث المباشر داخل الموقع بأمان (HTTPS)، استخدم دائماً رابط بث يبدأ بـ https:// وليس http://.',
+        'Important: Always use an https:// stream URL (not http://) so browsers allow live playback on your secure domain.',
+      ),
+    },
+  };
+
+  const activeGuide = guideContent[guideTab];
+
+  const streamUrlPlaceholder =
+    channelType === 'tv'
+      ? tr(
+          'رابط YouTube أو Vimeo أو MP4 مباشر (https://...)',
+          'YouTube, Vimeo, or direct MP4 URL (https://...)',
+        )
+      : channelType === 'radio'
+        ? tr(
+            'رابط بث إذاعي مباشر (Icecast / MP3 / https://...)',
+            'Live radio stream or MP3 URL (Icecast / https://...)',
+          )
+        : tr(
+            'رابط ملف البودكاست الصوتي (MP3 / M4A / https://...)',
+            'Direct podcast audio URL (MP3 / M4A / https://...)',
+          );
+
+  const DirArrow = isEn ? ArrowRight : ArrowLeft;
+
   return (
     <div className="space-y-8">
       {/* Studio Action Bar & Assigned Channel Manager Banner */}
@@ -293,29 +516,47 @@ export function BroadcastPortal({
         <div className="flex items-center gap-3">
           <Shield className="w-5 h-5 text-sky-700 shrink-0" />
           <div className="text-sm">
-            <span className="text-slate-500">موظف إدارة القناة والإذاعة: </span>
+            <span className="text-slate-500">
+              {tr('موظف إدارة القناة والإذاعة: ', 'Channel & Radio Manager: ')}
+            </span>
             <span className="font-bold text-slate-900">
-              {channelSettings?.managerName || 'لم يُعيّن بعد (تُدار عبر الإدارة)'}
+              {channelSettings?.managerName ||
+                tr('لم يُعيّن بعد (تُدار عبر الإدارة)', 'Not assigned yet (managed by Admin)')}
             </span>
             {channelSettings?.managerTitle && (
-              <span className="text-xs text-slate-500 mr-2">
+              <span className={`text-xs text-slate-500 ${isEn ? 'ml-2' : 'mr-2'}`}>
                 · {channelSettings.managerTitle}
               </span>
             )}
             {channelSettings?.shiftNote && (
-              <span className="text-xs text-slate-500 mr-2">· {channelSettings.shiftNote}</span>
+              <span className={`text-xs text-slate-500 ${isEn ? 'ml-2' : 'mr-2'}`}>
+                · {channelSettings.shiftNote}
+              </span>
             )}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStudioPanel((prev) => (prev === 'guide' ? 'none' : 'guide'))}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 ${
+              studioPanel === 'guide'
+                ? 'bg-sky-50 text-sky-900 border-sky-300'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <BookOpenCheck className="w-3.5 h-3.5" />
+            {tr('كيف أرفع بودكاست / محاضرة / بث إذاعي؟', 'How to Upload Guide')}
+          </button>
+
           {!user ? (
             <button
               type="button"
               onClick={signInWithGoogle}
               className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 whitespace-nowrap shrink-0"
             >
-              دخول المحاضر / مشرف القناة
+              {tr('دخول المحاضر / مشرف القناة', 'Lecturer / Manager Sign In')}
             </button>
           ) : (
             <>
@@ -332,7 +573,7 @@ export function BroadcastPortal({
                   }`}
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  رفع محاضرة أو بودكاست
+                  {tr('رفع محاضرة أو بودكاست أو بث', 'Upload Lecture / Podcast / Radio')}
                 </button>
               )}
               {isAdmin && (
@@ -348,7 +589,7 @@ export function BroadcastPortal({
                   }`}
                 >
                   <UserCog className="w-3.5 h-3.5" />
-                  تعيين موظف لإدارة القناة
+                  {tr('تعيين موظف لإدارة القناة', 'Assign Channel Manager')}
                 </button>
               )}
             </>
@@ -357,12 +598,109 @@ export function BroadcastPortal({
       </div>
 
       {notice && (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-900">
-          {notice}
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-900 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+          <span>{notice}</span>
         </div>
       )}
 
-      {/* Lecturer Upload Lecture / Podcast Form */}
+      {/* Interactive How-To Upload Guide for Podcast, Lecture & Radio Broadcast */}
+      {studioPanel === 'guide' && (
+        <section className="bg-white border border-sky-200 rounded-xl p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="text-lg font-bold text-slate-900 font-display">
+                {tr(
+                  'دليل رفع البودكاست والمحاضرات المرئية والبث الإذاعي',
+                  'Guide: Uploading Podcasts, Video Lectures & Radio Broadcasts',
+                )}
+              </h3>
+              <p className="text-xs text-slate-600">
+                {tr(
+                  'خطوات عملية بسيطة للمحاضرين وموظف إدارة القناة لرفع ونشر المحتوى الصوتي والمرئي للطلبة.',
+                  'Clear step-by-step instructions for lecturers and channel managers to publish audio, video, and live radio content.',
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStudioPanel('none')}
+              className="text-xs text-slate-500 hover:text-slate-900 shrink-0"
+            >
+              {tr('إخفاء الدليل', 'Hide Guide')}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit">
+            {(
+              [
+                ['podcast', tr('بودكاست تعليمي', 'Podcast'), Headphones],
+                ['tv', tr('محاضرة مرئية', 'Video Lecture'), Tv],
+                ['radio', tr('بث إذاعي', 'Radio Broadcast'), Mic],
+              ] as const
+            ).map(([id, label, Icon]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setGuideTab(id)}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  guideTab === id
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-4 h-4 text-sky-700" />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h4 className="text-base font-bold text-slate-900 font-display">
+                  {activeGuide.title}
+                </h4>
+                <p className="text-xs text-slate-600 mt-0.5">{activeGuide.subtitle}</p>
+              </div>
+              <span className="text-xs font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-3 py-1.5 whitespace-nowrap shrink-0">
+                {activeGuide.formats}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              {activeGuide.steps.map((step, idx) => (
+                <div
+                  key={idx}
+                  className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1.5"
+                >
+                  <p className="text-sm font-bold text-slate-900 font-display">{step.title}</p>
+                  <p className="text-xs text-slate-600 leading-relaxed">{step.detail}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+              <div className="flex items-start gap-2 text-xs text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5 flex-1">
+                <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>{activeGuide.tip}</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openUploadForType(guideTab)}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Upload className="w-4 h-4" />
+                <span>{activeGuide.buttonLabel}</span>
+                <DirArrow className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Lecturer Upload Lecture / Podcast / Radio Form */}
       {studioPanel === 'upload' && canBroadcast && (
         <form
           onSubmit={handlePublishBroadcast}
@@ -371,10 +709,16 @@ export function BroadcastPortal({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                رفع محاضرة مرئية أو بودكاست إلى القناة والإذاعة
+                {tr(
+                  'رفع محاضرة مرئية أو بودكاست أو بث إذاعي',
+                  'Upload Video Lecture, Podcast, or Radio Broadcast',
+                )}
               </h3>
               <p className="text-xs text-slate-500">
-                متاح للمحاضرين وموظف إدارة القناة للنشر الفوري للطلبة.
+                {tr(
+                  'متاح للمحاضرين وموظف إدارة القناة للنشر الفوري للطلبة.',
+                  'Available to lecturers and the assigned Channel Manager for immediate publishing.',
+                )}
               </p>
             </div>
             <button
@@ -382,7 +726,7 @@ export function BroadcastPortal({
               onClick={() => setStudioPanel('none')}
               className="text-xs text-slate-500 hover:text-slate-800"
             >
-              إغلاق
+              {tr('إغلاق', 'Close')}
             </button>
           </div>
 
@@ -392,9 +736,9 @@ export function BroadcastPortal({
               onChange={(e) => setChannelType(e.target.value as BroadcastChannel['channelType'])}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="tv">محاضرة مرئية على القناة</option>
-              <option value="podcast">بودكاست تعليمي (صوتي)</option>
-              <option value="radio">برنامج إذاعة مدرسية</option>
+              <option value="tv">{tr('محاضرة مرئية على القناة', 'Video Lecture (Channel)')}</option>
+              <option value="podcast">{tr('بودكاست تعليمي (صوتي)', 'Educational Podcast (Audio)')}</option>
+              <option value="radio">{tr('برنامج / بث إذاعة مدرسية', 'School Radio Broadcast')}</option>
             </select>
             <input
               type="text"
@@ -402,14 +746,20 @@ export function BroadcastPortal({
               minLength={3}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="عنوان المحاضرة أو حلقة البودكاست"
+              placeholder={
+                channelType === 'radio'
+                  ? tr('عنوان برنامج الإذاعة أو البث المباشر', 'Radio show or live broadcast title')
+                  : channelType === 'podcast'
+                    ? tr('عنوان حلقة البودكاست', 'Podcast episode title')
+                    : tr('عنوان المحاضرة المرئية', 'Video lecture title')
+              }
               className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
               type="text"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
-              placeholder="المادة / التخصص"
+              placeholder={tr('المادة / التخصص', 'Subject / Department')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
           </div>
@@ -420,9 +770,9 @@ export function BroadcastPortal({
               onChange={(e) => setStage(e.target.value as StageFilter)}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              {(Object.keys(STAGE_LABELS) as StageFilter[]).map((k) => (
+              {(['all', 'primary', 'middle', 'high', 'university'] as StageFilter[]).map((k) => (
                 <option key={k} value={k}>
-                  {STAGE_LABELS[k]}
+                  {stageLabel(k)}
                 </option>
               ))}
             </select>
@@ -432,7 +782,7 @@ export function BroadcastPortal({
               max={600}
               value={durationMinutes}
               onChange={(e) => setDurationMinutes(Number(e.target.value))}
-              placeholder="المدة (بالدقائق)"
+              placeholder={tr('المدة (بالدقائق)', 'Duration (minutes)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             />
             <input
@@ -440,7 +790,7 @@ export function BroadcastPortal({
               required
               value={scheduleTime}
               onChange={(e) => setScheduleTime(e.target.value)}
-              placeholder="موعد البث أو التوفر"
+              placeholder={tr('موعد البث أو التوفر', 'Broadcast schedule or availability')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <label className="flex items-center gap-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg cursor-pointer">
@@ -450,7 +800,7 @@ export function BroadcastPortal({
                 onChange={(e) => setIsLive(e.target.checked)}
                 className="accent-sky-700"
               />
-              <span>تفعيل كبث مباشر الآن</span>
+              <span>{tr('تفعيل كبث مباشر الآن', 'Go live now')}</span>
             </label>
           </div>
 
@@ -459,7 +809,8 @@ export function BroadcastPortal({
               type="url"
               value={streamUrl}
               onChange={(e) => setStreamUrl(e.target.value)}
-              placeholder="رابط ملف الصوت / الفيديو أو رابط البث (MP3 / MP4 / URL)"
+              placeholder={streamUrlPlaceholder}
+              dir="ltr"
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <div className="flex items-center gap-3 p-2 bg-slate-50 border border-slate-200 rounded-lg">
@@ -467,7 +818,9 @@ export function BroadcastPortal({
                 type="file"
                 accept="audio/*,video/*"
                 onChange={handleLocalFilePicked}
-                className="text-xs text-slate-600 file:ml-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-slate-200 file:text-slate-800 file:font-medium"
+                className={`text-xs text-slate-600 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:bg-slate-200 file:text-slate-800 file:font-medium ${
+                  isEn ? 'file:mr-3' : 'file:ml-3'
+                }`}
               />
               {mediaFileName && (
                 <span className="text-xs text-emerald-700 truncate">{mediaFileName}</span>
@@ -481,7 +834,10 @@ export function BroadcastPortal({
             minLength={5}
             value={summary}
             onChange={(e) => setSummary(e.target.value)}
-            placeholder="ملخص المحاضرة أو محاور حلقة البودكاست..."
+            placeholder={tr(
+              'ملخص المحاضرة أو محاور حلقة البودكاست أو فقرات الإذاعة...',
+              'Summary of the lecture, podcast topics, or radio segments...',
+            )}
             className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg"
           />
 
@@ -490,7 +846,9 @@ export function BroadcastPortal({
             disabled={busy}
             className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
           >
-            {busy ? 'جاري النشر...' : 'نشر في القناة والإذاعة'}
+            {busy
+              ? tr('جاري النشر...', 'Publishing...')
+              : tr('نشر في القناة والإذاعة', 'Publish to Channel & Radio')}
           </button>
         </form>
       )}
@@ -504,10 +862,13 @@ export function BroadcastPortal({
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                تعيين موظف لإدارة القناة والإذاعة
+                {tr('تعيين موظف لإدارة القناة والإذاعة', 'Assign Channel & Radio Manager')}
               </h3>
               <p className="text-xs text-slate-500">
-                يُمنح الموظف المعين صلاحية كاملة لإدارة جدول البث وتفعيل البث المباشر ونشر أو حذف الحلقات.
+                {tr(
+                  'يُمنح الموظف المعين صلاحية كاملة لإدارة جدول البث وتفعيل البث المباشر ونشر أو حذف الحلقات.',
+                  'The assigned staff member gets full access to manage schedules, live broadcasts, and publishing.',
+                )}
               </p>
             </div>
             <button
@@ -515,7 +876,7 @@ export function BroadcastPortal({
               onClick={() => setStudioPanel('none')}
               className="text-xs text-slate-500 hover:text-slate-800"
             >
-              إغلاق
+              {tr('إغلاق', 'Close')}
             </button>
           </div>
 
@@ -529,7 +890,7 @@ export function BroadcastPortal({
               }}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="">اختر حساب موظف مسجل</option>
+              <option value="">{tr('اختر حساب موظف مسجل', 'Select registered staff account')}</option>
               {usersList.map((u) => (
                 <option key={u.uid} value={u.uid}>
                   {u.displayName} ({u.studentCode})
@@ -542,7 +903,7 @@ export function BroadcastPortal({
               minLength={2}
               value={managerName}
               onChange={(e) => setManagerName(e.target.value)}
-              placeholder="اسم الموظف المسؤول"
+              placeholder={tr('اسم الموظف المسؤول', 'Manager full name')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
@@ -551,14 +912,14 @@ export function BroadcastPortal({
               minLength={2}
               value={managerTitle}
               onChange={(e) => setManagerTitle(e.target.value)}
-              placeholder="المسمى الوظيفي (مثال: مدير البث والإذاعة)"
+              placeholder={tr('المسمى الوظيفي (مثال: مدير البث والإذاعة)', 'Job title (e.g., Broadcast Manager)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
               type="text"
               value={shiftNote}
               onChange={(e) => setShiftNote(e.target.value)}
-              placeholder="ساعات الإشراف / ملاحظة (اختياري)"
+              placeholder={tr('ساعات الإشراف / ملاحظة (اختياري)', 'Shift hours / note (optional)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
           </div>
@@ -568,7 +929,7 @@ export function BroadcastPortal({
             disabled={busy}
             className="px-5 py-2.5 text-sm font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 transition-colors disabled:opacity-60"
           >
-            اعتماد تعيين موظف القناة
+            {tr('اعتماد تعيين موظف القناة', 'Confirm Channel Manager Assignment')}
           </button>
         </form>
       )}
@@ -577,42 +938,55 @@ export function BroadcastPortal({
         {/* Main Studio Player */}
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
           <div className="aspect-video relative bg-slate-900 overflow-hidden">
-            {playableMediaUrl && currentItem?.channelType === 'tv' ? (
-              <video
-                src={playableMediaUrl}
-                controls
-                className="w-full h-full object-cover"
+            {embedVideoUrl ? (
+              <iframe
+                src={embedVideoUrl}
+                title={currentItem?.title || tr('محاضرة مرئية', 'Video lecture')}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                className="w-full h-full border-0"
               />
+            ) : playableMediaUrl && currentItem?.channelType === 'tv' ? (
+              <video src={playableMediaUrl} controls className="w-full h-full object-cover" />
             ) : (
               <>
                 <img
                   src={PLATFORM_IMAGES.broadcastStudio}
-                  alt="استوديو القناة والإذاعة التعليمية"
+                  alt={tr('استوديو القناة والإذاعة التعليمية', 'Educational Channel & Radio Studio')}
                   referrerPolicy="no-referrer"
                   className="w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/35 to-transparent flex flex-col justify-between p-6">
                   <div className="flex items-center justify-between text-xs text-slate-200">
                     <span>
-                      {currentItem ? TYPE_LABELS[currentItem.channelType] : 'القناة والإذاعة'}
+                      {currentItem
+                        ? typeLabels[currentItem.channelType]
+                        : tr('القناة والإذاعة', 'Channel & Radio')}
                       {currentItem?.subject ? ` · ${currentItem.subject}` : ''}
                     </span>
                     <span className="font-semibold text-emerald-300">
-                      {currentItem?.isLive ? 'بث مباشر الآن' : 'محاضرة / حلقة مسجلة'}
+                      {currentItem?.isLive
+                        ? tr('بث مباشر الآن', 'Live Now')
+                        : tr('محاضرة / حلقة مسجلة', 'Recorded Episode')}
                     </span>
                   </div>
 
                   <div className="space-y-2">
                     <h2 className="text-2xl font-bold text-white font-display">
-                      {currentItem?.title || 'استوديو القناة والإذاعة المدرسية'}
+                      {currentItem?.title ||
+                        tr('استوديو القناة والإذاعة المدرسية', 'Channel & School Radio Studio')}
                     </h2>
                     <p className="text-sm text-slate-200 max-w-xl">
                       {currentItem?.summary ||
-                        'تابع المحاضرات المرئية وبرامج الإذاعة المدرسية وحلقات البودكاست.'}
+                        tr(
+                          'تابع المحاضرات المرئية وبرامج الإذاعة المدرسية وحلقات البودكاست.',
+                          'Follow video lectures, school radio programs, and educational podcasts.',
+                        )}
                     </p>
                     {currentItem?.mediaFileName && (
                       <p className="text-xs text-sky-200">
-                        الملف المرفق: {currentItem.mediaFileName}
+                        {tr('الملف المرفق: ', 'Attached file: ')}
+                        {currentItem.mediaFileName}
                       </p>
                     )}
                   </div>
@@ -637,12 +1011,12 @@ export function BroadcastPortal({
                   {isPlayingRadio ? (
                     <>
                       <Pause className="w-4 h-4" />
-                      إيقاف البث الصوتي
+                      {tr('إيقاف البث الصوتي', 'Stop Audio Stream')}
                     </>
                   ) : (
                     <>
                       <Play className="w-4 h-4" />
-                      تشغيل البث المباشر
+                      {tr('تشغيل البث المباشر', 'Play Live Stream')}
                     </>
                   )}
                 </button>
@@ -663,9 +1037,12 @@ export function BroadcastPortal({
               <div className="text-xs text-slate-600 flex items-center gap-2">
                 <Volume2 className="w-4 h-4 text-slate-500" />
                 <span>
-                  المحاضر / المقدم: {currentItem?.hostName || 'فريق الإذاعة'} ·{' '}
-                  {currentItem?.scheduleTime || 'بث يومي'}
-                  {currentItem?.durationMinutes ? ` · ${currentItem.durationMinutes} د` : ''}
+                  {tr('المحاضر / المقدم: ', 'Host: ')}
+                  {currentItem?.hostName || tr('فريق الإذاعة', 'Radio Team')} ·{' '}
+                  {currentItem?.scheduleTime || tr('بث يومي', 'Daily broadcast')}
+                  {currentItem?.durationMinutes
+                    ? ` · ${currentItem.durationMinutes} ${tr('د', 'min')}`
+                    : ''}
                 </span>
               </div>
             </div>
@@ -677,15 +1054,15 @@ export function BroadcastPortal({
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                البث والمحاضرات والبودكاست
+                {tr('البث والمحاضرات والبودكاست', 'Broadcasts, Lectures & Podcasts')}
               </h3>
               <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
                 {(
                   [
-                    ['all', 'الكل'],
-                    ['tv', 'القناة'],
-                    ['podcast', 'بودكاست'],
-                    ['radio', 'الإذاعة'],
+                    ['all', tr('الكل', 'All')],
+                    ['tv', tr('القناة', 'Video')],
+                    ['podcast', tr('بودكاست', 'Podcast')],
+                    ['radio', tr('الإذاعة', 'Radio')],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -718,16 +1095,16 @@ export function BroadcastPortal({
                     <button
                       type="button"
                       onClick={() => setActiveBroadcast(item)}
-                      className="w-full text-right flex items-start gap-3"
+                      className={`w-full flex items-start gap-3 ${isEn ? 'text-left' : 'text-right'}`}
                     >
                       {renderTypeIcon(item.channelType)}
                       <div className="space-y-1 flex-1">
                         <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                           <span>
-                            {TYPE_LABELS[item.channelType]} · {STAGE_LABELS[item.stage]}
+                            {typeLabels[item.channelType]} · {stageLabel(item.stage)}
                           </span>
                           <span className={item.isLive ? 'text-emerald-700 font-semibold' : ''}>
-                            {item.isLive ? 'مباشر' : item.scheduleTime}
+                            {item.isLive ? tr('مباشر', 'Live') : item.scheduleTime}
                           </span>
                         </div>
                         <p className="text-sm font-bold text-slate-900 font-display">
@@ -747,13 +1124,15 @@ export function BroadcastPortal({
                           onClick={() => handleToggleLive(item)}
                           className="px-2.5 py-1 text-xs bg-slate-100 text-slate-700 rounded hover:bg-slate-200"
                         >
-                          {item.isLive ? 'إيقاف البث المباشر' : 'تشغيل كبث مباشر'}
+                          {item.isLive
+                            ? tr('إيقاف البث المباشر', 'Stop Live')
+                            : tr('تشغيل كبث مباشر', 'Go Live')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteBroadcast(item)}
                           className="p-1 text-red-600 hover:text-red-800"
-                          aria-label="حذف البث"
+                          aria-label={tr('حذف البث', 'Delete broadcast')}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -768,7 +1147,10 @@ export function BroadcastPortal({
           <div className="pt-4 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-500">
             <Radio className="w-4 h-4 text-sky-700 shrink-0" />
             <span>
-              يرفع المحاضرون محاضراتهم وحلقات البودكاست مباشرة تحت إشراف موظف إدارة القناة.
+              {tr(
+                'يرفع المحاضرون محاضراتهم وحلقات البودكاست والبث الإذاعي مباشرة تحت إشراف موظف إدارة القناة.',
+                'Lecturers upload lectures, podcasts, and radio broadcasts under the supervision of the Channel Manager.',
+              )}
             </span>
           </div>
         </div>

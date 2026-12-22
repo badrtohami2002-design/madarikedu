@@ -18,6 +18,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import {
   DEMO_STUDENT_PRESETS,
@@ -29,7 +30,6 @@ import {
   AcademicStage,
   Course,
   STAGE_GRADES,
-  STAGE_LABELS,
   StudentAccountRecord,
   UserProfile,
   VALIDATION_LIMITS,
@@ -56,6 +56,7 @@ export function CurriculumStructurePortal({
   onRefresh,
 }: CurriculumStructurePortalProps) {
   const { user, profile, isAdmin, createStudentAccount, signInWithGoogle } = useAuth();
+  const { isEn, tr, stageLabel, gradeLabel } = useLanguage();
 
   const canManage = Boolean(
     user &&
@@ -127,7 +128,10 @@ export function CurriculumStructurePortal({
         map.set(u.uid, {
           uid: u.uid,
           name: u.displayName,
-          specialty: u.role === 'teacher' ? 'أستاذ معتمد' : 'كادر إشرافي / إداري',
+          specialty:
+            u.role === 'teacher'
+              ? tr('أستاذ معتمد', 'Certified Teacher')
+              : tr('كادر إشرافي / إداري', 'Supervisory / Admin Staff'),
         });
       }
     }
@@ -135,11 +139,11 @@ export function CurriculumStructurePortal({
       map.set(user.uid, {
         uid: user.uid,
         name: profile.displayName,
-        specialty: 'الحساب الحالي',
+        specialty: tr('الحساب الحالي', 'Current Account'),
       });
     }
     return Array.from(map.values());
-  }, [usersList, user, profile]);
+  }, [usersList, user, profile, tr]);
 
   const coursesInSelectedYear = useMemo(
     () =>
@@ -332,15 +336,22 @@ export function CurriculumStructurePortal({
     const { teacherId, teacherName } = resolveTeacherSelection(crsTeacherId, crsCustomTeacherName);
 
     if (cleanCode.length < 2) {
-      setErrorMsg('أدخل كود مقرر صحيح باللغة الإنجليزية والأرقام مثل BIO-12.');
+      setErrorMsg(
+        tr(
+          'أدخل كود مقرر صحيح باللغة الإنجليزية والأرقام مثل BIO-12.',
+          'Enter a valid alphanumeric course code such as BIO-12.',
+        ),
+      );
       return;
     }
     if (cleanTitle.length < 2) {
-      setErrorMsg('أدخل اسم المقرر الدراسي.');
+      setErrorMsg(tr('أدخل اسم المقرر الدراسي.', 'Please enter the course title.'));
       return;
     }
     if (teacherName.length < 2) {
-      setErrorMsg('اختر الأستاذ أو اكتب اسمه.');
+      setErrorMsg(
+        tr('اختر الأستاذ أو اكتب اسمه.', 'Select a teacher or enter their name.'),
+      );
       return;
     }
 
@@ -371,12 +382,16 @@ export function CurriculumStructurePortal({
       setCrsDesc('');
       setCrsCustomTeacherName('');
       setStatusMsg(
-        `تم ربط المقرر (${cleanTitle} - ${cleanCode}) بـ ${selectedGrade} وتعيين الأستاذ (${teacherName}).`,
+        isEn
+          ? `Course (${cleanTitle} - ${cleanCode}) linked to ${gradeLabel(selectedGrade)} and assigned to ${teacherName}.`
+          : `تم ربط المقرر (${cleanTitle} - ${cleanCode}) بـ ${selectedGrade} وتعيين الأستاذ (${teacherName}).`,
       );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'courses');
-      setErrorMsg('تعذر حفظ المقرر في قاعدة البيانات.');
+      setErrorMsg(
+        tr('تعذر حفظ المقرر في قاعدة البيانات.', 'Could not save the course to the database.'),
+      );
     } finally {
       setBusy(false);
     }
@@ -392,7 +407,7 @@ export function CurriculumStructurePortal({
       draft.customName,
     );
     if (teacherName.length < 2) {
-      setErrorMsg('يرجى تحديد اسم الأستاذ الجديد.');
+      setErrorMsg(tr('يرجى تحديد اسم الأستاذ الجديد.', 'Please specify the new teacher name.'));
       return;
     }
 
@@ -405,11 +420,17 @@ export function CurriculumStructurePortal({
         teacherName,
         updatedAt: serverTimestamp(),
       });
-      setStatusMsg(`تم تحديث أستاذ مقرر (${course.title}) إلى ${teacherName}.`);
+      setStatusMsg(
+        isEn
+          ? `Updated teacher for (${course.title}) to ${teacherName}.`
+          : `تم تحديث أستاذ مقرر (${course.title}) إلى ${teacherName}.`,
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `courses/${course.id}`);
-      setErrorMsg('تعذر تحديث الأستاذ المسؤول عن المقرر.');
+      setErrorMsg(
+        tr('تعذر تحديث الأستاذ المسؤول عن المقرر.', 'Could not update the course teacher.'),
+      );
     } finally {
       setBusy(false);
     }
@@ -451,7 +472,11 @@ export function CurriculumStructurePortal({
       setStuSelectedCourseIds([]);
     }
     setErrorMsg(null);
-    setStatusMsg(`تم تحميل ملف الطالب (${stu.displayName}) لتحديث ربطه بالمرحلة والسنة والمقررات.`);
+    setStatusMsg(
+      isEn
+        ? `Loaded student profile (${stu.displayName}) to update stage, year, and course links.`
+        : `تم تحميل ملف الطالب (${stu.displayName}) لتحديث ربطه بالمرحلة والسنة والمقررات.`,
+    );
   };
 
   const handleSaveStudentLink = async (e: React.FormEvent) => {
@@ -475,7 +500,9 @@ export function CurriculumStructurePortal({
           updatedAt: serverTimestamp(),
         });
         setStatusMsg(
-          `تم تحديث ربط الطالب (${stuName}) بـ ${stuGrade} (${stuYear}) وعدد ${enrolledIds.length} مقرر.`,
+          isEn
+            ? `Updated student (${stuName}) link to ${gradeLabel(stuGrade)} (${stuYear}) with ${enrolledIds.length} courses.`
+            : `تم تحديث ربط الطالب (${stuName}) بـ ${stuGrade} (${stuYear}) وعدد ${enrolledIds.length} مقرر.`,
         );
       } else {
         const existingAcc = studentAccounts.find(
@@ -499,7 +526,9 @@ export function CurriculumStructurePortal({
             enrolledCourseIds: enrolledIds.slice(0, 30),
           });
           setStatusMsg(
-            `تم تحديث ربط الطالب (${stuName}) بـ ${stuGrade} (${stuYear}) وعدد ${enrolledIds.length} مقرر.`,
+            isEn
+              ? `Updated student (${stuName}) link to ${gradeLabel(stuGrade)} (${stuYear}) with ${enrolledIds.length} courses.`
+              : `تم تحديث ربط الطالب (${stuName}) بـ ${stuGrade} (${stuYear}) وعدد ${enrolledIds.length} مقرر.`,
           );
         } else {
           const passwordToUse = stuPass.trim() || '123456';
@@ -513,12 +542,16 @@ export function CurriculumStructurePortal({
             enrolledCourseIds: enrolledIds,
           });
           if (!res.ok) {
-            setErrorMsg(res.error || 'تعذر حفظ ربط الطالب.');
+            setErrorMsg(
+              res.error || tr('تعذر حفظ ربط الطالب.', 'Could not save student linking.'),
+            );
             setBusy(false);
             return;
           }
           setStatusMsg(
-            `تم تسجيل وربط الطالب (${stuName} · ${stuCode.toUpperCase()}) بـ ${stuGrade} ومقرراته بنجاح.`,
+            isEn
+              ? `Registered and linked student (${stuName} · ${stuCode.toUpperCase()}) to ${gradeLabel(stuGrade)} and their courses.`
+              : `تم تسجيل وربط الطالب (${stuName} · ${stuCode.toUpperCase()}) بـ ${stuGrade} ومقرراته بنجاح.`,
           );
         }
       }
@@ -528,7 +561,9 @@ export function CurriculumStructurePortal({
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'student_linking');
-      setErrorMsg('تعذر حفظ بيانات ربط الطالب.');
+      setErrorMsg(
+        tr('تعذر حفظ بيانات ربط الطالب.', 'Could not save student linking details.'),
+      );
     } finally {
       setBusy(false);
     }
@@ -545,7 +580,9 @@ export function CurriculumStructurePortal({
       targetTeacherCustomName,
     );
     if (teacherName.length < 2) {
-      setErrorMsg('اختر الأستاذ أو اكتب اسمه.');
+      setErrorMsg(
+        tr('اختر الأستاذ أو اكتب اسمه.', 'Select a teacher or enter their name.'),
+      );
       return;
     }
 
@@ -568,7 +605,12 @@ export function CurriculumStructurePortal({
           targetExistingCourseId || coursesForQuickTeacherYear[0]?.id || '';
         const chosenCourse = courses.find((c) => c.id === chosenCourseId);
         if (!chosenCourse) {
-          setErrorMsg('لا يوجد مقرر في هذه السنة حالياً؛ اختر "إنشاء مقرر جديد للأستاذ".');
+          setErrorMsg(
+            tr(
+              'لا يوجد مقرر في هذه السنة حالياً؛ اختر "إنشاء مقرر جديد للأستاذ".',
+              'No courses exist for this grade yet; choose "Create New Course".',
+            ),
+          );
           setBusy(false);
           return;
         }
@@ -578,13 +620,20 @@ export function CurriculumStructurePortal({
           updatedAt: serverTimestamp(),
         });
         setStatusMsg(
-          `تم إضافة وتعيين الأستاذ (${teacherName}) على مقرر (${chosenCourse.title}) في ${targetGrade}.`,
+          isEn
+            ? `Assigned teacher (${teacherName}) to course (${chosenCourse.title}) in ${gradeLabel(targetGrade)}.`
+            : `تم إضافة وتعيين الأستاذ (${teacherName}) على مقرر (${chosenCourse.title}) في ${targetGrade}.`,
         );
       } else {
         const cleanCode = quickCourseCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
         const cleanTitle = clampText(quickCourseTitle, 120);
         if (cleanCode.length < 2 || cleanTitle.length < 2) {
-          setErrorMsg('أدخل كود المقرر واسم المادة لإنشائها للأستاذ.');
+          setErrorMsg(
+            tr(
+              'أدخل كود المقرر واسم المادة لإنشائها للأستاذ.',
+              'Enter the course code and title to create it for the teacher.',
+            ),
+          );
           setBusy(false);
           return;
         }
@@ -606,14 +655,21 @@ export function CurriculumStructurePortal({
         setQuickCourseCode('');
         setQuickCourseTitle('');
         setStatusMsg(
-          `تم إضافة الأستاذ (${teacherName}) وإنشاء مقرر (${cleanTitle}) ضمن ${targetGrade} (${targetYear}).`,
+          isEn
+            ? `Added teacher (${teacherName}) and created course (${cleanTitle}) in ${gradeLabel(targetGrade)} (${targetYear}).`
+            : `تم إضافة الأستاذ (${teacherName}) وإنشاء مقرر (${cleanTitle}) ضمن ${targetGrade} (${targetYear}).`,
         );
       }
       setTargetTeacherCustomName('');
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.WRITE, 'courses');
-      setErrorMsg('تعذر إتمام تعيين الأستاذ على المرحلة والمقرر.');
+      setErrorMsg(
+        tr(
+          'تعذر إتمام تعيين الأستاذ على المرحلة والمقرر.',
+          'Could not complete assigning the teacher to this stage and course.',
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -626,22 +682,28 @@ export function CurriculumStructurePortal({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <p className="text-xs font-semibold text-sky-700">
-              شجرة الربط الأكاديمي · المرحلة ← السنة الدراسية ← المقررات ← الأساتذة والطلاب
+              {tr(
+                'شجرة الربط الأكاديمي · المرحلة ← السنة الدراسية ← المقررات ← الأساتذة والطلاب',
+                'Academic Hierarchy · Stage → Study Year → Courses → Teachers & Students',
+              )}
             </p>
             <h2 className="text-2xl font-bold text-slate-900 font-display">
-              تنظيم المقررات وربط الطلاب والأساتذة بالمراحل والسنوات الدراسية
+              {tr(
+                'تنظيم المقررات وربط الطلاب والأساتذة بالمراحل والسنوات الدراسية',
+                'Organize Courses & Link Students and Teachers to Stages & Years',
+              )}
             </h2>
           </div>
           <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
             <span>
-              مقررات السنة المختارة:{' '}
+              {tr('مقررات السنة المختارة:', 'Selected Year Courses:')}{' '}
               <strong className="font-mono-nums text-slate-900">
                 {coursesInSelectedYear.length}
               </strong>
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              الطلاب المسجلون هنا:{' '}
+              {tr('الطلاب المسجلون هنا:', 'Enrolled Students:')}{' '}
               <strong className="font-mono-nums text-slate-900">
                 {
                   combinedStudents.filter(
@@ -655,7 +717,7 @@ export function CurriculumStructurePortal({
             </span>
             <span aria-hidden="true">·</span>
             <span>
-              إجمالي مقررات المنصة:{' '}
+              {tr('إجمالي مقررات المنصة:', 'Total Platform Courses:')}{' '}
               <strong className="font-mono-nums text-slate-900">{courses.length}</strong>
             </span>
           </div>
@@ -664,7 +726,7 @@ export function CurriculumStructurePortal({
         {/* Step 1: Stage Selector */}
         <div className="space-y-2">
           <label className="block text-xs font-semibold text-slate-500">
-            1. اختر المرحلة الدراسية
+            {tr('1. اختر المرحلة الدراسية', '1. Select Academic Stage')}
           </label>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             {(['primary', 'middle', 'high', 'university'] as AcademicStage[]).map((stage) => {
@@ -675,15 +737,17 @@ export function CurriculumStructurePortal({
                   key={stage}
                   type="button"
                   onClick={() => handleStageChange(stage)}
-                  className={`text-right p-3.5 rounded-lg border transition-colors ${
+                  className={`${isEn ? 'text-left' : 'text-right'} p-3.5 rounded-lg border transition-colors ${
                     active
                       ? 'bg-sky-50/80 border-sky-700 text-slate-900'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
                   }`}
                 >
-                  <p className="text-sm font-bold font-display">{STAGE_LABELS[stage]}</p>
+                  <p className="text-sm font-bold font-display">{stageLabel(stage)}</p>
                   <p className="text-xs text-slate-500 mt-0.5 font-mono-nums">
-                    {stageCount} مقرر · {STAGE_GRADES[stage].length} سنوات/صفوف
+                    {isEn
+                      ? `${stageCount} courses · ${STAGE_GRADES[stage].length} grades`
+                      : `${stageCount} مقرر · ${STAGE_GRADES[stage].length} سنوات/صفوف`}
                   </p>
                 </button>
               );
@@ -695,7 +759,9 @@ export function CurriculumStructurePortal({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-3 border-t border-slate-100 items-end">
           <div className="lg:col-span-8 space-y-2">
             <label className="block text-xs font-semibold text-slate-500">
-              2. اختر السنة / الصف الدراسي التابع لـ ({STAGE_LABELS[selectedStage]})
+              {isEn
+                ? `2. Select Grade / Study Year (${stageLabel(selectedStage)})`
+                : `2. اختر السنة / الصف الدراسي التابع لـ (${stageLabel(selectedStage)})`}
             </label>
             <div className="flex flex-wrap gap-2">
               {STAGE_GRADES[selectedStage].map((grade) => {
@@ -717,7 +783,7 @@ export function CurriculumStructurePortal({
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
-                    {grade} (<span className="font-mono-nums">{count}</span>)
+                    {gradeLabel(grade)} (<span className="font-mono-nums">{count}</span>)
                   </button>
                 );
               })}
@@ -726,7 +792,7 @@ export function CurriculumStructurePortal({
 
           <div className="lg:col-span-4 space-y-2">
             <label className="block text-xs font-semibold text-slate-500">
-              3. العام الدراسي
+              {tr('3. العام الدراسي', '3. Academic Year')}
             </label>
             <select
               value={selectedYear}
@@ -735,7 +801,7 @@ export function CurriculumStructurePortal({
             >
               {ACADEMIC_YEARS.map((y) => (
                 <option key={y} value={y}>
-                  العام الدراسي {y}
+                  {isEn ? `Academic Year ${y}` : `العام الدراسي ${y}`}
                 </option>
               ))}
             </select>
@@ -747,8 +813,10 @@ export function CurriculumStructurePortal({
       {!canManage && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-amber-950">
           <p>
-            أنت الآن في وضع استعراض الهيكل الأكاديمي. لإضافة مقررات أو تعيين أساتذة أو ربط طلاب،
-            سجّل الدخول بحساب المعلم أو المشرف أو مدير النظام.
+            {tr(
+              'أنت الآن في وضع استعراض الهيكل الأكاديمي. لإضافة مقررات أو تعيين أساتذة أو ربط طلاب، سجّل الدخول بحساب المعلم أو المشرف أو مدير النظام.',
+              'You are browsing the academic structure in read-only mode. Sign in as a teacher, supervisor, or admin to add courses, assign teachers, or link students.',
+            )}
           </p>
           {!user && (
             <button
@@ -756,7 +824,7 @@ export function CurriculumStructurePortal({
               onClick={signInWithGoogle}
               className="px-4 py-2 text-xs font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 whitespace-nowrap shrink-0"
             >
-              تسجيل الدخول للإدارة
+              {tr('تسجيل الدخول للإدارة', 'Sign In to Manage')}
             </button>
           )}
         </div>
@@ -775,7 +843,9 @@ export function CurriculumStructurePortal({
             }`}
           >
             <BookOpen className="w-4 h-4" />
-            مقررات السنة وتعيين الأساتذة ({coursesInSelectedYear.length})
+            {isEn
+              ? `Year Courses & Teachers (${coursesInSelectedYear.length})`
+              : `مقررات السنة وتعيين الأساتذة (${coursesInSelectedYear.length})`}
           </button>
           <button
             type="button"
@@ -787,7 +857,9 @@ export function CurriculumStructurePortal({
             }`}
           >
             <GraduationCap className="w-4 h-4" />
-            ربط الطلاب بالمرحلة والسنة والمقررات ({filteredStudents.length})
+            {isEn
+              ? `Link Students to Courses (${filteredStudents.length})`
+              : `ربط الطلاب بالمرحلة والسنة والمقررات (${filteredStudents.length})`}
           </button>
           <button
             type="button"
@@ -799,12 +871,15 @@ export function CurriculumStructurePortal({
             }`}
           >
             <Users className="w-4 h-4" />
-            إضافة وتوزيع الأساتذة على المراحل والسنوات ({teacherMatrix.length})
+            {isEn
+              ? `Assign Teachers Matrix (${teacherMatrix.length})`
+              : `إضافة وتوزيع الأساتذة على المراحل والسنوات (${teacherMatrix.length})`}
           </button>
         </div>
 
         <p className="text-xs text-slate-500">
-          المسار النشط: {STAGE_LABELS[selectedStage]} · {selectedGrade}
+          {tr('المسار النشط:', 'Active Track:')} {stageLabel(selectedStage)} ·{' '}
+          {gradeLabel(selectedGrade)}
         </p>
       </div>
 
@@ -830,12 +905,16 @@ export function CurriculumStructurePortal({
             <div className="flex items-center gap-2 text-slate-900">
               <Plus className="w-5 h-5 text-sky-700" />
               <h3 className="text-lg font-bold font-display">
-                إضافة مقرر وتعيين أستاذ للسنة الدراسية
+                {tr(
+                  'إضافة مقرر وتعيين أستاذ للسنة الدراسية',
+                  'Add Course & Assign Teacher',
+                )}
               </h3>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-lg border border-slate-200">
-              سيُربط المقرر تلقائياً بـ: <strong>{STAGE_LABELS[selectedStage]}</strong> ←{' '}
-              <strong>{selectedGrade}</strong> ←{' '}
+              {tr('سيُربط المقرر تلقائياً بـ:', 'Course will automatically link to:')}{' '}
+              <strong>{stageLabel(selectedStage)}</strong> {isEn ? '→' : '←'}{' '}
+              <strong>{gradeLabel(selectedGrade)}</strong> {isEn ? '→' : '←'}{' '}
               <strong className="font-mono-nums">{selectedYear}</strong>
             </p>
 
@@ -855,7 +934,7 @@ export function CurriculumStructurePortal({
                 minLength={2}
                 value={crsTitle}
                 onChange={(e) => setCrsTitle(e.target.value)}
-                placeholder="اسم المقرر (مثال: الأحياء)"
+                placeholder={tr('اسم المقرر (مثال: الأحياء)', 'Course title (e.g., Biology)')}
                 className="sm:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
               />
             </div>
@@ -872,7 +951,9 @@ export function CurriculumStructurePortal({
                       {t.name} ({t.specialty})
                     </option>
                   ))}
-                  <option value="__custom__">إدخال اسم أستاذ جديد يدوياً...</option>
+                  <option value="__custom__">
+                    {tr('إدخال اسم أستاذ جديد يدوياً...', 'Enter a new teacher name manually...')}
+                  </option>
                 </select>
               </div>
               <input
@@ -881,8 +962,8 @@ export function CurriculumStructurePortal({
                 max={20}
                 value={crsHours}
                 onChange={(e) => setCrsHours(Number(e.target.value))}
-                placeholder="الحصص"
-                title="عدد الحصص أو الساعات المعتمدة"
+                placeholder={tr('الحصص', 'Hours')}
+                title={tr('عدد الحصص أو الساعات المعتمدة', 'Number of periods or credit hours')}
                 className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
               />
             </div>
@@ -894,7 +975,10 @@ export function CurriculumStructurePortal({
                 minLength={2}
                 value={crsCustomTeacherName}
                 onChange={(e) => setCrsCustomTeacherName(e.target.value)}
-                placeholder="اكتب اسم الأستاذ الكامل (مثال: أ. خالد النور)"
+                placeholder={tr(
+                  'اكتب اسم الأستاذ الكامل (مثال: أ. خالد النور)',
+                  'Enter full teacher name (e.g., Mr. Khalid Al-Nour)',
+                )}
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
               />
             )}
@@ -903,7 +987,10 @@ export function CurriculumStructurePortal({
               rows={3}
               value={crsDesc}
               onChange={(e) => setCrsDesc(e.target.value)}
-              placeholder="وصف المقرر والمحاور الأساسية التي يغطيها خلال السنة..."
+              placeholder={tr(
+                'وصف المقرر والمحاور الأساسية التي يغطيها خلال السنة...',
+                'Course description and main topics covered during the year...',
+              )}
               className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
 
@@ -912,7 +999,9 @@ export function CurriculumStructurePortal({
               disabled={!canManage || busy}
               className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-50"
             >
-              {busy ? 'جاري الحفظ...' : 'إضافة المقرر وربطه بالأستاذ والسنة'}
+              {busy
+                ? tr('جاري الحفظ...', 'Saving...')
+                : tr('إضافة المقرر وربطه بالأستاذ والسنة', 'Add Course & Link Teacher')}
             </button>
           </form>
 
@@ -921,10 +1010,15 @@ export function CurriculumStructurePortal({
               <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2">
                 <Layers className="w-8 h-8 text-slate-400 mx-auto" />
                 <p className="text-sm font-medium text-slate-700">
-                  لا توجد مقررات مضافة بعد لـ ({selectedGrade} - {selectedYear}).
+                  {isEn
+                    ? `No courses added yet for (${gradeLabel(selectedGrade)} - ${selectedYear}).`
+                    : `لا توجد مقررات مضافة بعد لـ (${selectedGrade} - ${selectedYear}).`}
                 </p>
                 <p className="text-xs text-slate-500">
-                  أضف المقرر الأول من النموذج الجانبي وسيظهر تلقائياً لجميع طلاب هذه السنة الدراسية.
+                  {tr(
+                    'أضف المقرر الأول من النموذج الجانبي وسيظهر تلقائياً لجميع طلاب هذه السنة الدراسية.',
+                    'Add the first course using the form and it will automatically appear to all students in this grade.',
+                  )}
                 </p>
               </div>
             ) : (
@@ -944,8 +1038,12 @@ export function CurriculumStructurePortal({
                           <span className="font-mono-nums font-bold text-sky-700">
                             {course.code}
                           </span>{' '}
-                          · {STAGE_LABELS[course.stage]} · {course.gradeLevel} ·{' '}
-                          <span className="font-mono-nums">{course.creditHours} حصص/ساعات</span>
+                          · {stageLabel(course.stage)} · {gradeLabel(course.gradeLevel)} ·{' '}
+                          <span className="font-mono-nums">
+                            {isEn
+                              ? `${course.creditHours} hrs/periods`
+                              : `${course.creditHours} حصص/ساعات`}
+                          </span>
                         </p>
                         <h4 className="text-lg font-bold text-slate-900 font-display">
                           {course.title}
@@ -956,7 +1054,9 @@ export function CurriculumStructurePortal({
                           course.isActive ? 'text-emerald-700' : 'text-slate-500'
                         }`}
                       >
-                        {course.isActive ? 'مقرر نشط' : 'موقوف'}
+                        {course.isActive
+                          ? tr('مقرر نشط', 'Active')
+                          : tr('موقوف', 'Inactive')}
                       </span>
                     </div>
 
@@ -966,7 +1066,8 @@ export function CurriculumStructurePortal({
                       <div className="flex items-center gap-2 text-xs text-slate-700">
                         <UserCheck className="w-4 h-4 text-sky-700 shrink-0" />
                         <span>
-                          الأستاذ المسؤول: <strong className="text-slate-900">{course.teacherName}</strong>
+                          {tr('الأستاذ المسؤول:', 'Assigned Teacher:')}{' '}
+                          <strong className="text-slate-900">{course.teacherName}</strong>
                         </span>
                       </div>
 
@@ -983,7 +1084,11 @@ export function CurriculumStructurePortal({
                                 },
                               }))
                             }
-                            aria-label={`اختيار أستاذ لمقرر ${course.title}`}
+                            aria-label={
+                              isEn
+                                ? `Select teacher for ${course.title}`
+                                : `اختيار أستاذ لمقرر ${course.title}`
+                            }
                             className="p-2 text-xs bg-slate-50 border border-slate-200 rounded-lg"
                           >
                             {availableTeachers.map((t) => (
@@ -991,7 +1096,9 @@ export function CurriculumStructurePortal({
                                 {t.name}
                               </option>
                             ))}
-                            <option value="__custom__">اسم أستاذ آخر...</option>
+                            <option value="__custom__">
+                              {tr('اسم أستاذ آخر...', 'Other teacher...')}
+                            </option>
                           </select>
                           {draft.teacherId === '__custom__' && (
                             <input
@@ -1006,7 +1113,7 @@ export function CurriculumStructurePortal({
                                   },
                                 }))
                               }
-                              placeholder="اسم الأستاذ"
+                              placeholder={tr('اسم الأستاذ', 'Teacher name')}
                               className="p-2 text-xs bg-slate-50 border border-slate-200 rounded-lg w-36"
                             />
                           )}
@@ -1016,7 +1123,7 @@ export function CurriculumStructurePortal({
                             onClick={() => handleReassignCourseTeacher(course)}
                             className="px-3 py-2 text-xs font-semibold text-white bg-slate-900 rounded-lg hover:bg-slate-800 disabled:opacity-50"
                           >
-                            تحديث الأستاذ
+                            {tr('تحديث الأستاذ', 'Update Teacher')}
                           </button>
                           <button
                             type="button"
@@ -1024,7 +1131,9 @@ export function CurriculumStructurePortal({
                             onClick={() => handleToggleCourseActive(course)}
                             className="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
                           >
-                            {course.isActive ? 'تعطيل' : 'تفعيل'}
+                            {course.isActive
+                              ? tr('تعطيل', 'Disable')
+                              : tr('تفعيل', 'Enable')}
                           </button>
                         </div>
                       )}
@@ -1049,8 +1158,10 @@ export function CurriculumStructurePortal({
                 <Link2 className="w-5 h-5 text-sky-700" />
                 <h3 className="text-lg font-bold font-display">
                   {studentEditTarget.kind === 'new'
-                    ? 'ربط وتسجيل طالب جديد'
-                    : `تعديل ربط: ${stuName}`}
+                    ? tr('ربط وتسجيل طالب جديد', 'Link & Register New Student')
+                    : isEn
+                      ? `Edit Link: ${stuName}`
+                      : `تعديل ربط: ${stuName}`}
                 </h3>
               </div>
               {studentEditTarget.kind !== 'new' && (
@@ -1066,7 +1177,7 @@ export function CurriculumStructurePortal({
                   }}
                   className="text-xs text-sky-700 hover:underline"
                 >
-                  طالب جديد
+                  {tr('طالب جديد', 'New Student')}
                 </button>
               )}
             </div>
@@ -1089,7 +1200,7 @@ export function CurriculumStructurePortal({
                 disabled={studentEditTarget.kind === 'user'}
                 value={stuName}
                 onChange={(e) => setStuName(e.target.value)}
-                placeholder="اسم الطالب الكامل"
+                placeholder={tr('اسم الطالب الكامل', 'Full student name')}
                 className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg disabled:opacity-60"
               />
             </div>
@@ -1104,8 +1215,11 @@ export function CurriculumStructurePortal({
                 onChange={(e) => setStuPass(e.target.value)}
                 placeholder={
                   studentEditTarget.kind === 'new'
-                    ? 'كلمة مرور الطالب (4+ خانات)'
-                    : 'كلمة مرور جديدة (اتركه فارغاً للإبقاء على الحالية)'
+                    ? tr('كلمة مرور الطالب (4+ خانات)', 'Student password (4+ chars)')
+                    : tr(
+                        'كلمة مرور جديدة (اتركه فارغاً للإبقاء على الحالية)',
+                        'New password (leave blank to keep current)',
+                      )
                 }
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-left"
               />
@@ -1122,10 +1236,10 @@ export function CurriculumStructurePortal({
                 }}
                 className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
               >
-                <option value="primary">{STAGE_LABELS.primary}</option>
-                <option value="middle">{STAGE_LABELS.middle}</option>
-                <option value="high">{STAGE_LABELS.high}</option>
-                <option value="university">{STAGE_LABELS.university}</option>
+                <option value="primary">{stageLabel('primary')}</option>
+                <option value="middle">{stageLabel('middle')}</option>
+                <option value="high">{stageLabel('high')}</option>
+                <option value="university">{stageLabel('university')}</option>
               </select>
               <select
                 value={stuGrade}
@@ -1137,7 +1251,7 @@ export function CurriculumStructurePortal({
               >
                 {STAGE_GRADES[stuStage].map((g) => (
                   <option key={g} value={g}>
-                    {g}
+                    {gradeLabel(g)}
                   </option>
                 ))}
               </select>
@@ -1157,10 +1271,14 @@ export function CurriculumStructurePortal({
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-slate-800">
-                  مقررات ({stuGrade} - {stuYear})
+                  {isEn
+                    ? `Courses (${gradeLabel(stuGrade)} - ${stuYear})`
+                    : `مقررات (${stuGrade} - ${stuYear})`}
                 </p>
                 <span className="text-xs text-slate-500 font-mono-nums">
-                  {coursesForStudentFormYear.length} متاحة
+                  {isEn
+                    ? `${coursesForStudentFormYear.length} available`
+                    : `${coursesForStudentFormYear.length} متاحة`}
                 </span>
               </div>
 
@@ -1172,7 +1290,9 @@ export function CurriculumStructurePortal({
                     checked={stuAutoAllCourses}
                     onChange={() => setStuAutoAllCourses(true)}
                   />
-                  <span>ربط تلقائي بكل مقررات السنة</span>
+                  <span>
+                    {tr('ربط تلقائي بكل مقررات السنة', 'Auto-link all year courses')}
+                  </span>
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -1181,13 +1301,16 @@ export function CurriculumStructurePortal({
                     checked={!stuAutoAllCourses}
                     onChange={() => setStuAutoAllCourses(false)}
                   />
-                  <span>تحديد مقررات مخصصة</span>
+                  <span>{tr('تحديد مقررات مخصصة', 'Select specific courses')}</span>
                 </label>
               </div>
 
               {coursesForStudentFormYear.length === 0 ? (
                 <p className="text-xs text-slate-500">
-                  لم تُضف مقررات خاصة بعد لهذه السنة؛ سيتم ربط الطالب بالمرحلة والصف تلقائياً.
+                  {tr(
+                    'لم تُضف مقررات خاصة بعد لهذه السنة؛ سيتم ربط الطالب بالمرحلة والصف تلقائياً.',
+                    'No courses have been added for this grade yet; the student will be linked to the stage and grade automatically.',
+                  )}
                 </p>
               ) : (
                 <div className="space-y-2 max-h-44 overflow-y-auto pt-1">
@@ -1232,7 +1355,9 @@ export function CurriculumStructurePortal({
               disabled={!canManage || busy}
               className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-50"
             >
-              {busy ? 'جاري الحفظ...' : 'حفظ ربط الطالب بالمرحلة والسنة والمقررات'}
+              {busy
+                ? tr('جاري الحفظ...', 'Saving...')
+                : tr('حفظ ربط الطالب بالمرحلة والسنة والمقررات', 'Save Student Linking')}
             </button>
           </form>
 
@@ -1240,12 +1365,19 @@ export function CurriculumStructurePortal({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  الطلاب المرتبطون بالمراحل والسنوات والمقررات
+                  {tr(
+                    'الطلاب المرتبطون بالمراحل والسنوات والمقررات',
+                    'Students Linked to Stages, Years & Courses',
+                  )}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {showAllStudentsAcrossStages
-                    ? `عرض جميع الطلاب المسجلين (${filteredStudents.length})`
-                    : `طلاب ${selectedGrade} (${selectedYear})`}
+                    ? isEn
+                      ? `Showing all registered students (${filteredStudents.length})`
+                      : `عرض جميع الطلاب المسجلين (${filteredStudents.length})`
+                    : isEn
+                      ? `Students in ${gradeLabel(selectedGrade)} (${selectedYear})`
+                      : `طلاب ${selectedGrade} (${selectedYear})`}
                 </p>
               </div>
               <button
@@ -1254,15 +1386,18 @@ export function CurriculumStructurePortal({
                 className="px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200"
               >
                 {showAllStudentsAcrossStages
-                  ? `تصفية على ${selectedGrade} فقط`
-                  : 'عرض جميع المراحل والسنوات'}
+                  ? isEn
+                    ? `Filter to ${gradeLabel(selectedGrade)} only`
+                    : `تصفية على ${selectedGrade} فقط`
+                  : tr('عرض جميع المراحل والسنوات', 'Show All Stages & Years')}
               </button>
             </div>
 
             {filteredStudents.length === 0 ? (
               <div className="py-8 text-center text-sm text-slate-500">
-                لا يوجد طلاب مسجلون في ({selectedGrade} - {selectedYear}) بعد. استخدم النموذج
-                الجانبي لإضافة طالب أو انقر على "عرض جميع المراحل" لنقل طالب حالي.
+                {isEn
+                  ? `No students registered in (${gradeLabel(selectedGrade)} - ${selectedYear}) yet. Use the form to add a student or click "Show All Stages" to transfer an existing student.`
+                  : `لا يوجد طلاب مسجلون في (${selectedGrade} - ${selectedYear}) بعد. استخدم النموذج الجانبي لإضافة طالب أو انقر على "عرض جميع المراحل" لنقل طالب حالي.`}
               </div>
             ) : (
               <div className="space-y-3">
@@ -1284,15 +1419,20 @@ export function CurriculumStructurePortal({
                           <span className="font-mono-nums font-bold text-sky-700">
                             {stu.studentCode}
                           </span>{' '}
-                          · {STAGE_LABELS[stu.stage]} · {stu.gradeLevel} ·{' '}
+                          · {stageLabel(stu.stage)} · {gradeLabel(stu.gradeLevel)} ·{' '}
                           <span className="font-mono-nums">{stu.academicYear}</span>
                         </p>
                         <p className="text-sm font-bold text-slate-900">{stu.displayName}</p>
                         <p className="text-xs text-slate-600">
-                          المقررات المربوطة ({resolved.length}):{' '}
+                          {isEn
+                            ? `Linked Courses (${resolved.length}): `
+                            : `المقررات المربوطة (${resolved.length}): `}
                           {resolved.length > 0
                             ? resolved.map((c) => `${c.title} (${c.teacherName})`).join(' · ')
-                            : 'بانتظار إضافة مقررات لهذه السنة'}
+                            : tr(
+                                'بانتظار إضافة مقررات لهذه السنة',
+                                'Waiting for courses to be added for this year',
+                              )}
                         </p>
                       </div>
                       {canManage && (
@@ -1301,7 +1441,7 @@ export function CurriculumStructurePortal({
                           onClick={() => handleLoadStudentForEdit(stu)}
                           className="px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-100 rounded-lg hover:bg-slate-200 whitespace-nowrap shrink-0"
                         >
-                          تعديل السنة والمقررات
+                          {tr('تعديل السنة والمقررات', 'Edit Year & Courses')}
                         </button>
                       )}
                     </div>
@@ -1323,16 +1463,22 @@ export function CurriculumStructurePortal({
             <div className="flex items-center gap-2 text-slate-900">
               <UserCheck className="w-5 h-5 text-sky-700" />
               <h3 className="text-lg font-bold font-display">
-                إضافة أستاذ إلى المرحلة والسنة والمقررات
+                {tr(
+                  'إضافة أستاذ إلى المرحلة والسنة والمقررات',
+                  'Assign Teacher to Stage, Year & Courses',
+                )}
               </h3>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              اختر الأستاذ ثم حدد المرحلة والسنة الدراسية والمقرر لتكليفه بالتدريس فيه مباشرة.
+              {tr(
+                'اختر الأستاذ ثم حدد المرحلة والسنة الدراسية والمقرر لتكليفه بالتدريس فيه مباشرة.',
+                'Select a teacher, then pick the stage, grade year, and course to assign them directly.',
+              )}
             </p>
 
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-600">
-                1. الأستاذ أو المحاضر
+                {tr('1. الأستاذ أو المحاضر', '1. Teacher or Lecturer')}
               </label>
               <select
                 value={targetTeacherUid}
@@ -1348,10 +1494,12 @@ export function CurriculumStructurePortal({
                   .filter((u) => u.role === 'student' || u.role === 'staff')
                   .map((u) => (
                     <option key={u.uid} value={u.uid}>
-                      {u.displayName} (ترقية إلى أستاذ)
+                      {u.displayName} ({tr('ترقية إلى أستاذ', 'Promote to teacher')})
                     </option>
                   ))}
-                <option value="__custom__">إدخال اسم أستاذ جديد...</option>
+                <option value="__custom__">
+                  {tr('إدخال اسم أستاذ جديد...', 'Enter new teacher name...')}
+                </option>
               </select>
               {targetTeacherUid === '__custom__' && (
                 <input
@@ -1359,7 +1507,7 @@ export function CurriculumStructurePortal({
                   required
                   value={targetTeacherCustomName}
                   onChange={(e) => setTargetTeacherCustomName(e.target.value)}
-                  placeholder="اسم الأستاذ الجديد"
+                  placeholder={tr('اسم الأستاذ الجديد', 'New teacher name')}
                   className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 />
               )}
@@ -1367,7 +1515,10 @@ export function CurriculumStructurePortal({
 
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-600">
-                2. المرحلة ← السنة الدراسية ← العام الدراسي
+                {tr(
+                  '2. المرحلة ← السنة الدراسية ← العام الدراسي',
+                  '2. Stage → Grade Year → Academic Year',
+                )}
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <select
@@ -1380,10 +1531,10 @@ export function CurriculumStructurePortal({
                   }}
                   className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <option value="primary">{STAGE_LABELS.primary}</option>
-                  <option value="middle">{STAGE_LABELS.middle}</option>
-                  <option value="high">{STAGE_LABELS.high}</option>
-                  <option value="university">{STAGE_LABELS.university}</option>
+                  <option value="primary">{stageLabel('primary')}</option>
+                  <option value="middle">{stageLabel('middle')}</option>
+                  <option value="high">{stageLabel('high')}</option>
+                  <option value="university">{stageLabel('university')}</option>
                 </select>
                 <select
                   value={targetGrade}
@@ -1395,7 +1546,7 @@ export function CurriculumStructurePortal({
                 >
                   {STAGE_GRADES[targetStage].map((g) => (
                     <option key={g} value={g}>
-                      {g}
+                      {gradeLabel(g)}
                     </option>
                   ))}
                 </select>
@@ -1414,7 +1565,9 @@ export function CurriculumStructurePortal({
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-slate-600">3. المقرر الدراسي</label>
+              <label className="block text-xs font-semibold text-slate-600">
+                {tr('3. المقرر الدراسي', '3. Course')}
+              </label>
               <div className="flex gap-3 text-xs">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -1423,7 +1576,7 @@ export function CurriculumStructurePortal({
                     checked={assignTeacherMode === 'existing_course'}
                     onChange={() => setAssignTeacherMode('existing_course')}
                   />
-                  <span>تعيين على مقرر حالي</span>
+                  <span>{tr('تعيين على مقرر حالي', 'Assign to existing course')}</span>
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -1432,7 +1585,7 @@ export function CurriculumStructurePortal({
                     checked={assignTeacherMode === 'new_course'}
                     onChange={() => setAssignTeacherMode('new_course')}
                   />
-                  <span>إنشاء مقرر جديد للأستاذ</span>
+                  <span>{tr('إنشاء مقرر جديد للأستاذ', 'Create new course')}</span>
                 </label>
               </div>
 
@@ -1443,11 +1596,13 @@ export function CurriculumStructurePortal({
                   className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                 >
                   {coursesForQuickTeacherYear.length === 0 ? (
-                    <option value="">لا توجد مقررات في هذه السنة بعد</option>
+                    <option value="">
+                      {tr('لا توجد مقررات في هذه السنة بعد', 'No courses in this year yet')}
+                    </option>
                   ) : (
                     coursesForQuickTeacherYear.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.title} ({c.code}) — الحالي: {c.teacherName}
+                        {c.title} ({c.code}) — {tr('الحالي:', 'Current:')} {c.teacherName}
                       </option>
                     ))
                   )}
@@ -1468,7 +1623,7 @@ export function CurriculumStructurePortal({
                     required
                     value={quickCourseTitle}
                     onChange={(e) => setQuickCourseTitle(e.target.value)}
-                    placeholder="اسم المقرر (الكيمياء)"
+                    placeholder={tr('اسم المقرر (الكيمياء)', 'Course title (Chemistry)')}
                     className="col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
                 </div>
@@ -1480,7 +1635,12 @@ export function CurriculumStructurePortal({
               disabled={!canManage || busy}
               className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-50"
             >
-              {busy ? 'جاري التعيين...' : 'اعتماد إضافة الأستاذ للمرحلة والسنة والمقرر'}
+              {busy
+                ? tr('جاري التعيين...', 'Assigning...')
+                : tr(
+                    'اعتماد إضافة الأستاذ للمرحلة والسنة والمقرر',
+                    'Confirm Teacher Assignment',
+                  )}
             </button>
           </form>
 
@@ -1495,7 +1655,9 @@ export function CurriculumStructurePortal({
                     {entry.teacherName}
                   </h4>
                   <span className="text-xs text-slate-500 font-mono-nums">
-                    {entry.courses.length} مقرر · {entry.stagesCount} مراحل
+                    {isEn
+                      ? `${entry.courses.length} courses · ${entry.stagesCount} stages`
+                      : `${entry.courses.length} مقرر · ${entry.stagesCount} مراحل`}
                   </span>
                 </div>
                 <div className="divide-y divide-slate-100">
@@ -1508,7 +1670,8 @@ export function CurriculumStructurePortal({
                         {c.title} <span className="font-mono-nums text-sky-700">({c.code})</span>
                       </span>
                       <span className="text-slate-600">
-                        {STAGE_LABELS[c.stage]} ← {c.gradeLevel} ←{' '}
+                        {stageLabel(c.stage)} {isEn ? '→' : '←'} {gradeLabel(c.gradeLevel)}{' '}
+                        {isEn ? '→' : '←'}{' '}
                         <span className="font-mono-nums">{c.academicYear}</span>
                       </span>
                     </div>

@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { KeyRound, Plus, Trash2, UploadCloud } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import {
   ACADEMIC_YEARS,
@@ -17,7 +18,6 @@ import {
   ExamQuestion,
   ExamSubmission,
   STAGE_GRADES,
-  STAGE_LABELS,
   StudentAccountRecord,
   UserProfile,
   VALIDATION_LIMITS,
@@ -43,6 +43,7 @@ export function TeacherWorkspace({
   onOpenCurriculum,
 }: TeacherWorkspaceProps) {
   const { user, profile, isAdmin, signInWithGoogle, createStudentAccount } = useAuth();
+  const { isEn, tr, stageLabel, gradeLabel, behaviorLabel } = useLanguage();
   const canTeach = isAdmin || profile?.role === 'teacher';
 
   const [tab, setTab] = useState<
@@ -126,16 +127,21 @@ export function TeacherWorkspace({
   if (!user || !profile) {
     return (
       <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
-        <h3 className="text-xl font-bold text-slate-900 font-display">ورشة المعلم والمحاضرات</h3>
+        <h3 className="text-xl font-bold text-slate-900 font-display">
+          {tr('ورشة المعلم والمحاضرات', 'Teacher Workspace')}
+        </h3>
         <p className="text-sm text-slate-600">
-          يرجى تسجيل الدخول بحساب المعلم أو مدير النظام لرفع المحاضرات والواجبات وإعداد الامتحانات.
+          {tr(
+            'يرجى تسجيل الدخول بحساب المعلم أو مدير النظام لرفع المحاضرات والواجبات وإعداد الامتحانات.',
+            'Please sign in with a teacher or admin account to publish lectures, assignments, and exams.',
+          )}
         </p>
         <button
           type="button"
           onClick={signInWithGoogle}
           className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
         >
-          تسجيل الدخول بحساب Google
+          {tr('تسجيل الدخول بحساب Google', 'Sign in with Google')}
         </button>
       </div>
     );
@@ -144,7 +150,10 @@ export function TeacherWorkspace({
   if (!canTeach) {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-6 text-sm text-amber-900">
-        هذه البوابة مخصصة للمعلمين ومدير النظام لرفع المحاضرات وإعداد الامتحانات وتقييم الطلاب.
+        {tr(
+          'هذه البوابة مخصصة للمعلمين ومدير النظام لرفع المحاضرات وإعداد الامتحانات وتقييم الطلاب.',
+          'This workspace is reserved for teachers and administrators.',
+        )}
       </div>
     );
   }
@@ -184,7 +193,7 @@ export function TeacherWorkspace({
       setLecDesc('');
       setLecVideoUrl('');
       setLecAttachment('');
-      setStatusMsg('تم نشر المحاضرة وربطها بالمقرر والصف الدراسي بنجاح.');
+      setStatusMsg(tr('تم نشر المحاضرة وربطها بالمقرر والصف الدراسي بنجاح.', 'Lecture published and linked successfully.'));
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'lectures');
@@ -224,7 +233,7 @@ export function TeacherWorkspace({
       setAsgSubject('');
       setAsgCourseId('');
       setAsgInstructions('');
-      setStatusMsg('تم رفع الواجب وربطه بالمقرر والصف الدراسي بنجاح.');
+      setStatusMsg(tr('تم رفع الواجب وربطه بالمقرر والصف الدراسي بنجاح.', 'Assignment published and linked successfully.'));
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'assignments');
@@ -301,7 +310,7 @@ export function TeacherWorkspace({
           correctIndex: 0,
         },
       ]);
-      setStatusMsg('تم تجهيز ونشر الامتحان الإلكتروني وربطه بالمقرر بنجاح.');
+      setStatusMsg(tr('تم تجهيز ونشر الامتحان الإلكتروني وربطه بالمقرر بنجاح.', 'Online exam published successfully.'));
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'exams');
@@ -322,7 +331,9 @@ export function TeacherWorkspace({
         gradedBy: user.uid,
         updatedAt: serverTimestamp(),
       });
-      setStatusMsg(`تم اعتماد درجة الواجب للطالب ${sub.studentName}.`);
+      setStatusMsg(
+        tr(`تم اعتماد درجة الواجب للطالب ${sub.studentName}.`, `Grade saved for ${sub.studentName}.`),
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `assignment_submissions/${sub.id}`);
@@ -346,7 +357,9 @@ export function TeacherWorkspace({
         teacherNote: clampText(entry?.note || 'تمت المراجعة والاعتماد', VALIDATION_LIMITS.NOTE_MAX),
         updatedAt: serverTimestamp(),
       });
-      setStatusMsg(`تم اعتماد التصحيح النهائي لامتحان ${sub.studentName}.`);
+      setStatusMsg(
+        tr(`تم اعتماد التصحيح النهائي لامتحان ${sub.studentName}.`, `Final exam score approved for ${sub.studentName}.`),
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.UPDATE, `exam_submissions/${sub.id}`);
@@ -382,7 +395,9 @@ export function TeacherWorkspace({
       });
       setEvalSubject('');
       setEvalNotes('');
-      setStatusMsg('تم تسجيل تقييم الطالب وإتاحته في بوابة ولي الأمر.');
+      setStatusMsg(
+        tr('تم تسجيل تقييم الطالب وإتاحته في بوابة ولي الأمر.', 'Student evaluation saved and shared with parents.'),
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'student_evaluations');
@@ -417,10 +432,13 @@ export function TeacherWorkspace({
       enrolledCourseIds,
     });
     if (!res.ok) {
-      setErrorMsg(res.error || 'تعذر إصدار كود الطالب.');
+      setErrorMsg(res.error || tr('تعذر إصدار كود الطالب.', 'Could not issue student code.'));
     } else {
       setStatusMsg(
-        `تم إصدار كود الطالب (${accCode.trim().toUpperCase()}) وربطه بـ (${accGrade} - ${enrolledCourseIds.length} مقرر) بنجاح.`,
+        tr(
+          `تم إصدار كود الطالب (${accCode.trim().toUpperCase()}) وربطه بـ (${accGrade} - ${enrolledCourseIds.length} مقرر) بنجاح.`,
+          `Issued student code (${accCode.trim().toUpperCase()}) linked to ${gradeLabel(accGrade)} (${enrolledCourseIds.length} courses).`,
+        ),
       );
       setAccName('');
       setAccPassword('');
@@ -435,12 +453,12 @@ export function TeacherWorkspace({
         <div className="flex flex-wrap items-center gap-1">
           {(
             [
-              ['lecture', 'رفع محاضرة'],
-              ['assignment', 'إضافة واجب'],
-              ['exam', 'بناء امتحان (خيارات + نص)'],
-              ['grading', 'مراجعة التصحيح والواجبات'],
-              ['evaluate', 'تقييم الطلاب'],
-              ['student_accounts', 'أكواد وكلمات مرور الطلاب'],
+              ['lecture', tr('رفع محاضرة', 'Publish Lecture')],
+              ['assignment', tr('إضافة واجب', 'Add Assignment')],
+              ['exam', tr('بناء امتحان (خيارات + نص)', 'Build Exam (MCQ + Essay)')],
+              ['grading', tr('مراجعة التصحيح والواجبات', 'Grading & Review')],
+              ['evaluate', tr('تقييم الطلاب', 'Evaluate Students')],
+              ['student_accounts', tr('أكواد وكلمات مرور الطلاب', 'Student Codes')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -466,7 +484,7 @@ export function TeacherWorkspace({
             onClick={onOpenCurriculum}
             className="px-3.5 py-2 text-xs font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 whitespace-nowrap shrink-0"
           >
-            إدارة المقررات وتوزيع الأساتذة
+            {tr('إدارة المقررات وتوزيع الأساتذة', 'Manage Courses & Faculty')}
           </button>
         )}
       </div>
@@ -487,7 +505,9 @@ export function TeacherWorkspace({
           onSubmit={handlePublishLecture}
           className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
         >
-          <h3 className="text-lg font-bold text-slate-900 font-display">رفع محاضرة جديدة</h3>
+          <h3 className="text-lg font-bold text-slate-900 font-display">
+            {tr('رفع محاضرة جديدة', 'Publish a New Lecture')}
+          </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <input
               type="text"
@@ -495,7 +515,7 @@ export function TeacherWorkspace({
               minLength={3}
               value={lecTitle}
               onChange={(e) => setLecTitle(e.target.value)}
-              placeholder="عنوان المحاضرة"
+              placeholder={tr('عنوان المحاضرة', 'Lecture title')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
@@ -504,7 +524,7 @@ export function TeacherWorkspace({
               minLength={2}
               value={lecSubject}
               onChange={(e) => setLecSubject(e.target.value)}
-              placeholder="المادة الدراسية"
+              placeholder={tr('المادة الدراسية', 'Subject')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <select
@@ -516,10 +536,10 @@ export function TeacherWorkspace({
               }}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="primary">{STAGE_LABELS.primary}</option>
-              <option value="middle">{STAGE_LABELS.middle}</option>
-              <option value="high">{STAGE_LABELS.high}</option>
-              <option value="university">{STAGE_LABELS.university}</option>
+              <option value="primary">{stageLabel('primary')}</option>
+              <option value="middle">{stageLabel('middle')}</option>
+              <option value="high">{stageLabel('high')}</option>
+              <option value="university">{stageLabel('university')}</option>
             </select>
           </div>
 
@@ -530,25 +550,25 @@ export function TeacherWorkspace({
                 setLecGrade(e.target.value);
                 setLecCourseId('');
               }}
-              aria-label="الصف الدراسي المستهدف للمحاضرة"
+              aria-label={tr('الصف الدراسي المستهدف للمحاضرة', 'Target grade')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="كل الصفوف">كل صفوف المرحلة</option>
+              <option value="كل الصفوف">{tr('كل صفوف المرحلة', 'All grades in stage')}</option>
               {STAGE_GRADES[lecStage].map((g) => (
                 <option key={g} value={g}>
-                  {g}
+                  {gradeLabel(g)}
                 </option>
               ))}
             </select>
             <select
               value={lecYear}
               onChange={(e) => setLecYear(e.target.value)}
-              aria-label="العام الدراسي"
+              aria-label={tr('العام الدراسي', 'Academic year')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             >
               {ACADEMIC_YEARS.map((y) => (
                 <option key={y} value={y}>
-                  العام الدراسي {y}
+                  {tr('العام الدراسي', 'Academic Year')} {y}
                 </option>
               ))}
             </select>
@@ -560,10 +580,10 @@ export function TeacherWorkspace({
                 const found = courses.find((c) => c.id === nextId);
                 if (found) setLecSubject(found.title);
               }}
-              aria-label="ربط المحاضرة بمقرر السنة"
+              aria-label={tr('ربط المحاضرة بمقرر السنة', 'Link to course')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="">ربط بمقرر من هذه السنة (اختياري)</option>
+              <option value="">{tr('ربط بمقرر من هذه السنة (اختياري)', 'Link to a course (optional)')}</option>
               {courses
                 .filter(
                   (c) =>
@@ -586,21 +606,22 @@ export function TeacherWorkspace({
               max={600}
               value={lecDuration}
               onChange={(e) => setLecDuration(Number(e.target.value))}
-              placeholder="المدة بالدقائق"
+              placeholder={tr('المدة بالدقائق', 'Duration (min)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             />
             <input
               type="url"
+              dir="ltr"
               value={lecVideoUrl}
               onChange={(e) => setLecVideoUrl(e.target.value)}
-              placeholder="رابط الفيديو التعليمي (اختياري)"
-              className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+              placeholder={tr('رابط الفيديو التعليمي (اختياري)', 'Video URL (optional)')}
+              className={`p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg ${isEn ? 'text-left' : 'text-right'}`}
             />
             <input
               type="text"
               value={lecAttachment}
               onChange={(e) => setLecAttachment(e.target.value)}
-              placeholder="اسم المذكرة المرفقة (مثال: ملخص_1.pdf)"
+              placeholder={tr('اسم المذكرة المرفقة (مثال: ملخص_1.pdf)', 'Attachment name (e.g. notes_1.pdf)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
           </div>
@@ -611,7 +632,7 @@ export function TeacherWorkspace({
             minLength={5}
             value={lecDesc}
             onChange={(e) => setLecDesc(e.target.value)}
-            placeholder="ملخص المحاضرة وأهداف التعلم..."
+            placeholder={tr('ملخص المحاضرة وأهداف التعلم...', 'Lecture summary and learning objectives...')}
             className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg"
           />
 
@@ -621,7 +642,7 @@ export function TeacherWorkspace({
             className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
           >
             <UploadCloud className="w-4 h-4" />
-            نشر المحاضرة
+            {tr('نشر المحاضرة', 'Publish Lecture')}
           </button>
         </form>
       )}
@@ -631,7 +652,9 @@ export function TeacherWorkspace({
           onSubmit={handlePublishAssignment}
           className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
         >
-          <h3 className="text-lg font-bold text-slate-900 font-display">رفع واجب منزلي جديد</h3>
+          <h3 className="text-lg font-bold text-slate-900 font-display">
+            {tr('رفع واجب منزلي جديد', 'Publish a New Assignment')}
+          </h3>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <input
               type="text"
@@ -639,7 +662,7 @@ export function TeacherWorkspace({
               minLength={3}
               value={asgTitle}
               onChange={(e) => setAsgTitle(e.target.value)}
-              placeholder="عنوان الواجب"
+              placeholder={tr('عنوان الواجب', 'Assignment title')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
@@ -648,7 +671,7 @@ export function TeacherWorkspace({
               minLength={2}
               value={asgSubject}
               onChange={(e) => setAsgSubject(e.target.value)}
-              placeholder="المادة"
+              placeholder={tr('المادة', 'Subject')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <select
@@ -660,10 +683,10 @@ export function TeacherWorkspace({
               }}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="primary">{STAGE_LABELS.primary}</option>
-              <option value="middle">{STAGE_LABELS.middle}</option>
-              <option value="high">{STAGE_LABELS.high}</option>
-              <option value="university">{STAGE_LABELS.university}</option>
+              <option value="primary">{stageLabel('primary')}</option>
+              <option value="middle">{stageLabel('middle')}</option>
+              <option value="high">{stageLabel('high')}</option>
+              <option value="university">{stageLabel('university')}</option>
             </select>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -673,25 +696,25 @@ export function TeacherWorkspace({
                 setAsgGrade(e.target.value);
                 setAsgCourseId('');
               }}
-              aria-label="الصف الدراسي للواجب"
+              aria-label={tr('الصف الدراسي للواجب', 'Assignment grade')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="كل الصفوف">كل صفوف المرحلة</option>
+              <option value="كل الصفوف">{tr('كل صفوف المرحلة', 'All grades in stage')}</option>
               {STAGE_GRADES[asgStage].map((g) => (
                 <option key={g} value={g}>
-                  {g}
+                  {gradeLabel(g)}
                 </option>
               ))}
             </select>
             <select
               value={asgYear}
               onChange={(e) => setAsgYear(e.target.value)}
-              aria-label="العام الدراسي للواجب"
+              aria-label={tr('العام الدراسي للواجب', 'Academic year')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             >
               {ACADEMIC_YEARS.map((y) => (
                 <option key={y} value={y}>
-                  العام الدراسي {y}
+                  {tr('العام الدراسي', 'Academic Year')} {y}
                 </option>
               ))}
             </select>
@@ -703,10 +726,10 @@ export function TeacherWorkspace({
                 const found = courses.find((c) => c.id === nextId);
                 if (found) setAsgSubject(found.title);
               }}
-              aria-label="ربط الواجب بمقرر السنة"
+              aria-label={tr('ربط الواجب بمقرر السنة', 'Link to course')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="">ربط بمقرر من هذه السنة (اختياري)</option>
+              <option value="">{tr('ربط بمقرر من هذه السنة (اختياري)', 'Link to a course (optional)')}</option>
               {courses
                 .filter(
                   (c) =>
@@ -735,7 +758,7 @@ export function TeacherWorkspace({
               max={1000}
               value={asgMaxScore}
               onChange={(e) => setAsgMaxScore(Number(e.target.value))}
-              placeholder="الدرجة القصوى"
+              placeholder={tr('الدرجة القصوى', 'Max score')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             />
           </div>
@@ -745,7 +768,7 @@ export function TeacherWorkspace({
             minLength={5}
             value={asgInstructions}
             onChange={(e) => setAsgInstructions(e.target.value)}
-            placeholder="تعليمات الواجب ومعايير الحل..."
+            placeholder={tr('تعليمات الواجب ومعايير الحل...', 'Assignment instructions and grading rubric...')}
             className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg"
           />
           <button
@@ -753,7 +776,7 @@ export function TeacherWorkspace({
             disabled={busy}
             className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
           >
-            نشر الواجب للطلاب
+            {tr('نشر الواجب للطلاب', 'Publish Assignment')}
           </button>
         </form>
       )}
@@ -766,10 +789,13 @@ export function TeacherWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                تجهيز وبناء امتحان أونلاين
+                {tr('تجهيز وبناء امتحان أونلاين', 'Build Online Exam')}
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                يمكنك المزج بين أسئلة الاختيار من متعدد والأسئلة النصية المزودة بكلمات مفتاحية للتصحيح الإلكتروني.
+                {tr(
+                  'يمكنك المزج بين أسئلة الاختيار من متعدد والأسئلة النصية المزودة بكلمات مفتاحية للتصحيح الإلكتروني.',
+                  'Mix multiple-choice questions and short essays with auto-grading keywords.',
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -779,7 +805,7 @@ export function TeacherWorkspace({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-slate-100 text-slate-800 rounded-lg hover:bg-slate-200"
               >
                 <Plus className="w-3.5 h-3.5" />
-                إضافة سؤال اختيار
+                {tr('إضافة سؤال اختيار', 'Add MCQ')}
               </button>
               <button
                 type="button"
@@ -787,7 +813,7 @@ export function TeacherWorkspace({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-sky-50 text-sky-800 rounded-lg hover:bg-sky-100"
               >
                 <Plus className="w-3.5 h-3.5" />
-                إضافة سؤال نصي
+                {tr('إضافة سؤال نصي', 'Add Essay')}
               </button>
             </div>
           </div>
@@ -799,7 +825,7 @@ export function TeacherWorkspace({
               minLength={3}
               value={examTitle}
               onChange={(e) => setExamTitle(e.target.value)}
-              placeholder="عنوان الامتحان"
+              placeholder={tr('عنوان الامتحان', 'Exam title')}
               className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
@@ -808,7 +834,7 @@ export function TeacherWorkspace({
               minLength={2}
               value={examSubject}
               onChange={(e) => setExamSubject(e.target.value)}
-              placeholder="المادة"
+              placeholder={tr('المادة', 'Subject')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <div className="grid grid-cols-2 gap-2">
@@ -821,10 +847,10 @@ export function TeacherWorkspace({
                 }}
                 className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
               >
-                <option value="primary">الابتدائية</option>
-                <option value="middle">المتوسطة</option>
-                <option value="high">الثانوية</option>
-                <option value="university">الجامعية</option>
+                <option value="primary">{stageLabel('primary')}</option>
+                <option value="middle">{stageLabel('middle')}</option>
+                <option value="high">{stageLabel('high')}</option>
+                <option value="university">{stageLabel('university')}</option>
               </select>
               <input
                 type="number"
@@ -832,7 +858,7 @@ export function TeacherWorkspace({
                 max={300}
                 value={examDuration}
                 onChange={(e) => setExamDuration(Number(e.target.value))}
-                placeholder="المدة (د)"
+                placeholder={tr('المدة (د)', 'Min')}
                 className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
               />
             </div>
@@ -845,25 +871,25 @@ export function TeacherWorkspace({
                 setExamGrade(e.target.value);
                 setExamCourseId('');
               }}
-              aria-label="الصف الدراسي للامتحان"
+              aria-label={tr('الصف الدراسي للامتحان', 'Exam grade')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="كل الصفوف">كل صفوف المرحلة</option>
+              <option value="كل الصفوف">{tr('كل صفوف المرحلة', 'All grades in stage')}</option>
               {STAGE_GRADES[examStage].map((g) => (
                 <option key={g} value={g}>
-                  {g}
+                  {gradeLabel(g)}
                 </option>
               ))}
             </select>
             <select
               value={examYear}
               onChange={(e) => setExamYear(e.target.value)}
-              aria-label="العام الدراسي للامتحان"
+              aria-label={tr('العام الدراسي للامتحان', 'Academic year')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             >
               {ACADEMIC_YEARS.map((y) => (
                 <option key={y} value={y}>
-                  العام الدراسي {y}
+                  {tr('العام الدراسي', 'Academic Year')} {y}
                 </option>
               ))}
             </select>
@@ -875,10 +901,10 @@ export function TeacherWorkspace({
                 const found = courses.find((c) => c.id === nextId);
                 if (found) setExamSubject(found.title);
               }}
-              aria-label="ربط الامتحان بمقرر السنة"
+              aria-label={tr('ربط الامتحان بمقرر السنة', 'Link to course')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="">ربط بمقرر من هذه السنة (اختياري)</option>
+              <option value="">{tr('ربط بمقرر من هذه السنة (اختياري)', 'Link to a course (optional)')}</option>
               {courses
                 .filter(
                   (c) =>
@@ -902,11 +928,12 @@ export function TeacherWorkspace({
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-xs font-semibold text-sky-700">
-                    سؤال {idx + 1} · {q.type === 'mcq' ? 'اختيار من متعدد' : 'سؤال نصي / مقالي'}
+                    {tr('سؤال', 'Question')} {idx + 1} ·{' '}
+                    {q.type === 'mcq' ? tr('اختيار من متعدد', 'MCQ') : tr('سؤال نصي / مقالي', 'Essay')}
                   </span>
                   <div className="flex items-center gap-3">
                     <label className="text-xs text-slate-600 flex items-center gap-1.5">
-                      الدرجة:
+                      {tr('الدرجة:', 'Points:')}
                       <input
                         type="number"
                         min={1}
@@ -931,7 +958,7 @@ export function TeacherWorkspace({
                           setQuestions((prev) => prev.filter((item) => item.id !== q.id))
                         }
                         className="text-red-600 hover:text-red-800"
-                        aria-label="حذف السؤال"
+                        aria-label={tr('حذف السؤال', 'Delete question')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -950,7 +977,7 @@ export function TeacherWorkspace({
                       ),
                     )
                   }
-                  placeholder="نص السؤال..."
+                  placeholder={tr('نص السؤال...', 'Question prompt...')}
                   className="w-full p-2.5 text-sm bg-white border border-slate-200 rounded-lg"
                 />
 
@@ -969,7 +996,7 @@ export function TeacherWorkspace({
                               ),
                             )
                           }
-                          aria-label={`تحديد الخيار ${optIdx + 1} كإجابة صحيحة`}
+                          aria-label={`${tr('تحديد الخيار', 'Mark option')} ${optIdx + 1}`}
                         />
                         <input
                           type="text"
@@ -985,7 +1012,7 @@ export function TeacherWorkspace({
                               }),
                             )
                           }
-                          placeholder={`الخيار ${optIdx + 1}`}
+                          placeholder={`${tr('الخيار', 'Option')} ${optIdx + 1}`}
                           className="w-full p-2 text-sm bg-white border border-slate-200 rounded-lg"
                         />
                       </div>
@@ -1011,7 +1038,10 @@ export function TeacherWorkspace({
                           ),
                         )
                       }
-                      placeholder="الكلمات المفتاحية للتصحيح الآلي (افصل بفاصلة)"
+                      placeholder={tr(
+                        'الكلمات المفتاحية للتصحيح الآلي (افصل بفاصلة)',
+                        'Auto-grading keywords (comma-separated)',
+                      )}
                       className="p-2.5 text-sm bg-white border border-slate-200 rounded-lg"
                     />
                     <input
@@ -1024,7 +1054,7 @@ export function TeacherWorkspace({
                           ),
                         )
                       }
-                      placeholder="الإجابة النموذجية للمراجعة"
+                      placeholder={tr('الإجابة النموذجية للمراجعة', 'Model answer for review')}
                       className="p-2.5 text-sm bg-white border border-slate-200 rounded-lg"
                     />
                   </div>
@@ -1038,7 +1068,7 @@ export function TeacherWorkspace({
             disabled={busy}
             className="px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
           >
-            نشر الامتحان الإلكتروني
+            {tr('نشر الامتحان الإلكتروني', 'Publish Online Exam')}
           </button>
         </form>
       )}
@@ -1048,10 +1078,12 @@ export function TeacherWorkspace({
           {/* Exam Submissions Review */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <h3 className="text-lg font-bold text-slate-900 font-display">
-              مراجعة الامتحانات المصححة إلكترونياً
+              {tr('مراجعة الامتحانات المصححة إلكترونياً', 'Review Auto-Graded Exams')}
             </h3>
             {examSubmissions.length === 0 ? (
-              <p className="text-sm text-slate-500">لا توجد تسليمات امتحانات بعد.</p>
+              <p className="text-sm text-slate-500">
+                {tr('لا توجد تسليمات امتحانات بعد.', 'No exam submissions yet.')}
+              </p>
             ) : (
               examSubmissions.map((sub) => {
                 const input = examGradeInputs[sub.id] || {
@@ -1068,7 +1100,7 @@ export function TeacherWorkspace({
                         {sub.studentName} — {sub.examTitle}
                       </span>
                       <span className="font-mono-nums text-xs text-sky-700">
-                        آلي: {sub.autoScore} / {sub.totalPoints}
+                        {tr('آلي:', 'Auto:')} {sub.autoScore} / {sub.totalPoints}
                       </span>
                     </div>
                     {sub.answers
@@ -1077,7 +1109,7 @@ export function TeacherWorkspace({
                         <div key={ans.questionId} className="text-xs bg-slate-50 p-2.5 rounded">
                           <p className="font-semibold text-slate-700">{ans.prompt}</p>
                           <p className="text-slate-600 mt-1">
-                            إجابة الطالب: {ans.textAnswer || '—'}
+                            {tr('إجابة الطالب:', 'Student answer:')} {ans.textAnswer || '—'}
                           </p>
                         </div>
                       ))}
@@ -1105,7 +1137,7 @@ export function TeacherWorkspace({
                             [sub.id]: { ...input, note: e.target.value },
                           }))
                         }
-                        placeholder="ملاحظة المعلم"
+                        placeholder={tr('ملاحظة المعلم', 'Teacher note')}
                         className="flex-1 p-2 text-xs border border-slate-200 rounded"
                       />
                       <button
@@ -1114,7 +1146,7 @@ export function TeacherWorkspace({
                         onClick={() => handleReviewExam(sub)}
                         className="px-3 py-2 text-xs font-medium text-white bg-sky-700 rounded hover:bg-sky-800 disabled:opacity-50"
                       >
-                        {sub.status === 'reviewed' ? 'معتمد' : 'اعتماد'}
+                        {sub.status === 'reviewed' ? tr('معتمد', 'Approved') : tr('اعتماد', 'Approve')}
                       </button>
                     </div>
                   </div>
@@ -1126,10 +1158,12 @@ export function TeacherWorkspace({
           {/* Assignment Submissions Grading */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <h3 className="text-lg font-bold text-slate-900 font-display">
-              تصحيح الواجبات المسلمة
+              {tr('تصحيح الواجبات المسلمة', 'Grade Submitted Assignments')}
             </h3>
             {assignmentSubmissions.length === 0 ? (
-              <p className="text-sm text-slate-500">لا توجد واجبات مسلمة للمراجعة بعد.</p>
+              <p className="text-sm text-slate-500">
+                {tr('لا توجد واجبات مسلمة للمراجعة بعد.', 'No assignment submissions yet.')}
+              </p>
             ) : (
               assignmentSubmissions.map((sub) => {
                 const input = gradeInputs[sub.id] || {
@@ -1146,7 +1180,7 @@ export function TeacherWorkspace({
                         {sub.studentName} — {sub.assignmentTitle}
                       </span>
                       <span className="font-mono-nums text-xs text-slate-500">
-                        من {sub.maxScore}
+                        {tr('من', 'of')} {sub.maxScore}
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 bg-slate-50 p-2.5 rounded">
@@ -1175,7 +1209,7 @@ export function TeacherWorkspace({
                             [sub.id]: { ...input, feedback: e.target.value },
                           }))
                         }
-                        placeholder="توجيه المعلم"
+                        placeholder={tr('توجيه المعلم', 'Teacher feedback')}
                         className="flex-1 p-2 text-xs border border-slate-200 rounded"
                       />
                       <button
@@ -1184,7 +1218,7 @@ export function TeacherWorkspace({
                         onClick={() => handleGradeAssignment(sub)}
                         className="px-3 py-2 text-xs font-medium text-white bg-emerald-700 rounded hover:bg-emerald-800"
                       >
-                        رصد الدرجة
+                        {tr('رصد الدرجة', 'Save Grade')}
                       </button>
                     </div>
                   </div>
@@ -1201,7 +1235,7 @@ export function TeacherWorkspace({
           className="bg-white border border-slate-200 rounded-xl p-6 space-y-4"
         >
           <h3 className="text-lg font-bold text-slate-900 font-display">
-            إصدار تقييم دوري للطالب (يظهر للطالب وولي الأمر)
+            {tr('إصدار تقييم دوري للطالب (يظهر للطالب وولي الأمر)', 'Issue Periodic Student Evaluation')}
           </h3>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -1214,7 +1248,7 @@ export function TeacherWorkspace({
               }}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="">اختر طالباً مسجلاً (أو حسابك الحالي)</option>
+              <option value="">{tr('اختر طالباً مسجلاً (أو حسابك الحالي)', 'Select a student (or current)')}</option>
               {students.map((st) => (
                 <option key={st.uid} value={st.uid}>
                   {st.displayName} ({st.studentCode})
@@ -1226,7 +1260,7 @@ export function TeacherWorkspace({
               required
               value={evalStudentName}
               onChange={(e) => setEvalStudentName(e.target.value)}
-              placeholder="اسم الطالب"
+              placeholder={tr('اسم الطالب', 'Student name')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
@@ -1234,7 +1268,7 @@ export function TeacherWorkspace({
               required
               value={evalSubject}
               onChange={(e) => setEvalSubject(e.target.value)}
-              placeholder="المادة أو التخصص"
+              placeholder={tr('المادة أو التخصص', 'Subject')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
           </div>
@@ -1245,10 +1279,10 @@ export function TeacherWorkspace({
               onChange={(e) => setEvalStage(e.target.value as AcademicStage)}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="primary">{STAGE_LABELS.primary}</option>
-              <option value="middle">{STAGE_LABELS.middle}</option>
-              <option value="high">{STAGE_LABELS.high}</option>
-              <option value="university">{STAGE_LABELS.university}</option>
+              <option value="primary">{stageLabel('primary')}</option>
+              <option value="middle">{stageLabel('middle')}</option>
+              <option value="high">{stageLabel('high')}</option>
+              <option value="university">{stageLabel('university')}</option>
             </select>
             <input
               type="number"
@@ -1256,7 +1290,7 @@ export function TeacherWorkspace({
               max={100}
               value={evalScore}
               onChange={(e) => setEvalScore(Number(e.target.value))}
-              placeholder="التقدير الأكاديمي (%)"
+              placeholder={tr('التقدير الأكاديمي (%)', 'Academic score (%)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             />
             <input
@@ -1265,7 +1299,7 @@ export function TeacherWorkspace({
               max={100}
               value={evalAttendance}
               onChange={(e) => setEvalAttendance(Number(e.target.value))}
-              placeholder="نسبة الحضور (%)"
+              placeholder={tr('نسبة الحضور (%)', 'Attendance (%)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
             />
             <select
@@ -1277,10 +1311,10 @@ export function TeacherWorkspace({
               }
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             >
-              <option value="excellent">سلوك ممتاز ومبادر</option>
-              <option value="very_good">جيد جداً ومنضبط</option>
-              <option value="good">جيد</option>
-              <option value="needs_support">يحتاج إلى متابعة</option>
+              <option value="excellent">{behaviorLabel('excellent')}</option>
+              <option value="very_good">{behaviorLabel('very_good')}</option>
+              <option value="good">{behaviorLabel('good')}</option>
+              <option value="needs_support">{behaviorLabel('needs_support')}</option>
             </select>
           </div>
 
@@ -1290,7 +1324,7 @@ export function TeacherWorkspace({
               required
               value={evalPeriod}
               onChange={(e) => setEvalPeriod(e.target.value)}
-              placeholder="الفترة (مثال: التقييم الشهري الثاني)"
+              placeholder={tr('الفترة (مثال: التقييم الشهري الثاني)', 'Period (e.g. Monthly Eval #2)')}
               className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
             <input
@@ -1298,7 +1332,7 @@ export function TeacherWorkspace({
               required
               value={evalNotes}
               onChange={(e) => setEvalNotes(e.target.value)}
-              placeholder="ملاحظات المعلم التفصيلية لولي الأمر"
+              placeholder={tr('ملاحظات المعلم التفصيلية لولي الأمر', 'Detailed teacher notes for parent')}
               className="md:col-span-2 p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
           </div>
@@ -1308,7 +1342,7 @@ export function TeacherWorkspace({
             disabled={busy}
             className="px-5 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
           >
-            اعتماد التقييم وإرساله
+            {tr('اعتماد التقييم وإرساله', 'Save & Send Evaluation')}
           </button>
         </form>
       )}
@@ -1322,12 +1356,14 @@ export function TeacherWorkspace({
             <div className="flex items-center gap-2 text-slate-900">
               <KeyRound className="w-5 h-5 text-sky-700" />
               <h3 className="text-lg font-bold font-display">
-                إصدار كود وكلمة مرور للطالب
+                {tr('إصدار كود وكلمة مرور للطالب', 'Issue Student Code & Password')}
               </h3>
             </div>
             <p className="text-xs text-slate-600 leading-relaxed">
-              تتيح هذه الأداة تخصيص كود دخول وكلمة مرور لكل طالب مرتبطة مباشرة بمرحلته وصفه وسنته
-              الدراسية.
+              {tr(
+                'تتيح هذه الأداة تخصيص كود دخول وكلمة مرور لكل طالب مرتبطة مباشرة بمرحلته وصفه وسنته الدراسية.',
+                'Assign a login code and password linked to each student stage, grade, and academic year.',
+              )}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1347,7 +1383,7 @@ export function TeacherWorkspace({
                 dir="ltr"
                 value={accPassword}
                 onChange={(e) => setAccPassword(e.target.value)}
-                placeholder="كلمة المرور (4+ خانات)"
+                placeholder={tr('كلمة المرور (4+ خانات)', 'Password (4+ chars)')}
                 className="p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-left"
               />
             </div>
@@ -1358,7 +1394,7 @@ export function TeacherWorkspace({
               minLength={2}
               value={accName}
               onChange={(e) => setAccName(e.target.value)}
-              placeholder="اسم الطالب الكامل"
+              placeholder={tr('اسم الطالب الكامل', 'Student full name')}
               className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
             />
 
@@ -1373,10 +1409,10 @@ export function TeacherWorkspace({
                 }}
                 className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
               >
-                <option value="primary">{STAGE_LABELS.primary}</option>
-                <option value="middle">{STAGE_LABELS.middle}</option>
-                <option value="high">{STAGE_LABELS.high}</option>
-                <option value="university">{STAGE_LABELS.university}</option>
+                <option value="primary">{stageLabel('primary')}</option>
+                <option value="middle">{stageLabel('middle')}</option>
+                <option value="high">{stageLabel('high')}</option>
+                <option value="university">{stageLabel('university')}</option>
               </select>
               <select
                 value={accGrade}
@@ -1388,7 +1424,7 @@ export function TeacherWorkspace({
               >
                 {STAGE_GRADES[accStage].map((g) => (
                   <option key={g} value={g}>
-                    {g}
+                    {gradeLabel(g)}
                   </option>
                 ))}
               </select>
@@ -1407,14 +1443,18 @@ export function TeacherWorkspace({
 
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-slate-700">مقررات السنة الدراسية للطالب:</span>
+                <span className="font-semibold text-slate-700">
+                  {tr('مقررات السنة الدراسية للطالب:', 'Student courses:')}
+                </span>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={accAutoCourses}
                     onChange={(e) => setAccAutoCourses(e.target.checked)}
                   />
-                  <span>كل مقررات {accGrade} تلقائياً</span>
+                  <span>
+                    {tr(`كل مقررات ${accGrade} تلقائياً`, `All ${gradeLabel(accGrade)} courses automatically`)}
+                  </span>
                 </label>
               </div>
               {!accAutoCourses && (
@@ -1458,28 +1498,30 @@ export function TeacherWorkspace({
               disabled={busy}
               className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
             >
-              {busy ? 'جاري الحفظ...' : 'إصدار وتفعيل حساب الطالب'}
+              {busy ? tr('جاري الحفظ...', 'Saving...') : tr('إصدار وتفعيل حساب الطالب', 'Issue & Activate Student Account')}
             </button>
           </form>
 
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <h3 className="text-lg font-bold text-slate-900 font-display">
-              سجل أكواد الطلاب المسجلين ({studentAccounts.length})
+              {tr('سجل أكواد الطلاب المسجلين', 'Issued Student Codes')} ({studentAccounts.length})
             </h3>
             {studentAccounts.length === 0 ? (
               <p className="text-sm text-slate-500">
-                لا توجد أكواد مخصصة مضافة بعد؛ تتوفر أيضاً الأكواد التجريبية (AFQ-2026-101 إلى
-                AFQ-2026-104) لجميع المراحل بكلمة مرور 123456.
+                {tr(
+                  'لا توجد أكواد مخصصة مضافة بعد؛ تتوفر أيضاً الأكواد التجريبية (AFQ-2026-101 إلى AFQ-2026-104) لجميع المراحل بكلمة مرور 123456.',
+                  'No custom codes added yet; demo codes (AFQ-2026-101 to AFQ-2026-104) are available with password 123456.',
+                )}
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-right">
+                <table className={`w-full text-sm ${isEn ? 'text-left' : 'text-right'}`}>
                   <thead className="border-b border-slate-200 text-xs text-slate-500">
                     <tr>
-                      <th className="py-2.5 font-medium">الكود</th>
-                      <th className="py-2.5 font-medium">اسم الطالب</th>
-                      <th className="py-2.5 font-medium">المرحلة والصف</th>
-                      <th className="py-2.5 font-medium">العام الدراسي</th>
+                      <th className="py-2.5 font-medium">{tr('الكود', 'Code')}</th>
+                      <th className="py-2.5 font-medium">{tr('اسم الطالب', 'Student Name')}</th>
+                      <th className="py-2.5 font-medium">{tr('المرحلة والصف', 'Stage & Grade')}</th>
+                      <th className="py-2.5 font-medium">{tr('العام الدراسي', 'Year')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1490,7 +1532,7 @@ export function TeacherWorkspace({
                         </td>
                         <td className="py-2.5 font-medium text-slate-900">{acc.displayName}</td>
                         <td className="py-2.5 text-xs text-slate-600">
-                          {STAGE_LABELS[acc.stage]} · {acc.gradeLevel}
+                          {stageLabel(acc.stage)} · {gradeLabel(acc.gradeLevel)}
                         </td>
                         <td className="py-2.5 font-mono-nums text-xs text-slate-500">
                           {acc.academicYear}

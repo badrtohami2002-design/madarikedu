@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { StudentDraftAnswer, gradeExamSubmission } from '../lib/examGrader';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import {
@@ -21,7 +22,6 @@ import {
   AssignmentSubmission,
   ExamSubmission,
   OnlineExam,
-  STAGE_LABELS,
   StageFilter,
   VALIDATION_LIMITS,
 } from '../types/platform';
@@ -50,6 +50,7 @@ export function ExamsAssignmentsPortal({
   onOpenLogin,
 }: ExamsAssignmentsPortalProps) {
   const { user, profile, studentSession, signInWithGoogle } = useAuth();
+  const { isEn, tr, stageLabel } = useLanguage();
   const [subTab, setSubTab] = useState<'exams' | 'assignments'>('exams');
   const [activeExam, setActiveExam] = useState<OnlineExam | null>(null);
   const [drafts, setDrafts] = useState<Record<string, StudentDraftAnswer>>({});
@@ -97,7 +98,7 @@ export function ExamsAssignmentsPortal({
     const graded = gradeExamSubmission(activeExam, drafts);
     const activeStudentId = user?.uid || studentSession?.uid || 'guest';
     const activeStudentName =
-      profile?.displayName || studentSession?.displayName || 'طالب زائر';
+      profile?.displayName || studentSession?.displayName || tr('طالب زائر', 'Guest Student');
     const localPreview: ExamSubmission = {
       id: `local_exam_${Date.now()}`,
       examId: activeExam.id,
@@ -120,13 +121,19 @@ export function ExamsAssignmentsPortal({
         setLatestResult(localPreview);
         setActiveExam(null);
         setFeedbackMsg(
-          `تم التصحيح الإلكتروني فورياً وحفظ النتيجة في سجل ${studentSession.displayName}!`,
+          tr(
+            `تم التصحيح الإلكتروني فورياً وحفظ النتيجة في سجل ${studentSession.displayName}!`,
+            `Instantly auto-graded and saved to ${studentSession.displayName}'s record!`,
+          ),
         );
       } else {
         setLatestResult(localPreview);
         setActiveExam(null);
         setFeedbackMsg(
-          'تم التصحيح الإلكتروني فورياً! سجّل الدخول بكود الطالب لحفظ الدرجات في سجلك الأكاديمي.',
+          tr(
+            'تم التصحيح الإلكتروني فورياً! سجّل الدخول بكود الطالب لحفظ الدرجات في سجلك الأكاديمي.',
+            'Instantly auto-graded! Sign in with your student code to save grades to your academic record.',
+          ),
         );
       }
       return;
@@ -151,7 +158,12 @@ export function ExamsAssignmentsPortal({
       });
       setLatestResult({ ...localPreview, id: docRef.id });
       setActiveExam(null);
-      setFeedbackMsg('تم تسليم الامتحان وتصحيحه إلكترونياً وحفظ النتيجة بنجاح.');
+      setFeedbackMsg(
+        tr(
+          'تم تسليم الامتحان وتصحيحه إلكترونياً وحفظ النتيجة بنجاح.',
+          'Exam submitted, auto-graded, and saved successfully.',
+        ),
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'exam_submissions');
@@ -214,7 +226,12 @@ export function ExamsAssignmentsPortal({
       setAnswerText('');
       setAttachmentUrl('');
       setSelectedAssignment(null);
-      setFeedbackMsg('تم تسليم الواجب بنجاح وسيظهر في ملفك الدراسي للمراجعة.');
+      setFeedbackMsg(
+        tr(
+          'تم تسليم الواجب بنجاح وسيظهر في ملفك الدراسي للمراجعة.',
+          'Assignment submitted successfully and queued for review.',
+        ),
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'assignment_submissions');
     } finally {
@@ -242,7 +259,7 @@ export function ExamsAssignmentsPortal({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            الامتحانات الإلكترونية ({filteredExams.length})
+            {tr('الامتحانات الإلكترونية', 'Online Exams')} ({filteredExams.length})
           </button>
           <button
             type="button"
@@ -253,12 +270,15 @@ export function ExamsAssignmentsPortal({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            الواجبات الدراسية ({filteredAssignments.length})
+            {tr('الواجبات الدراسية', 'Assignments')} ({filteredAssignments.length})
           </button>
         </div>
 
         <p className="text-xs text-slate-500">
-          يدعم النظام الأسئلة الموضوعية (اختيار من متعدد) والأسئلة المقالية بالتصحيح الإلكتروني الفوري
+          {tr(
+            'يدعم النظام الأسئلة الموضوعية (اختيار من متعدد) والأسئلة المقالية بالتصحيح الإلكتروني الفوري',
+            'Supports both multiple-choice and essay questions with instant electronic grading',
+          )}
         </p>
       </div>
 
@@ -280,7 +300,8 @@ export function ExamsAssignmentsPortal({
               <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
                 <div>
                   <p className="text-xs text-sky-700 font-medium">
-                    {STAGE_LABELS[activeExam.stage]} · {activeExam.subject} · الدرجة الكلية{' '}
+                    {stageLabel(activeExam.stage)} · {activeExam.subject} ·{' '}
+                    {tr('الدرجة الكلية', 'Total Points')}{' '}
                     <span className="font-mono-nums">{activeExam.totalPoints}</span>
                   </p>
                   <h3 className="text-xl font-bold text-slate-900 mt-1 font-display">
@@ -298,7 +319,7 @@ export function ExamsAssignmentsPortal({
                     onClick={() => setActiveExam(null)}
                     className="px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
                   >
-                    إلغاء
+                    {tr('إلغاء', 'Cancel')}
                   </button>
                 </div>
               </div>
@@ -313,13 +334,16 @@ export function ExamsAssignmentsPortal({
                     >
                       <div className="flex items-start justify-between gap-4">
                         <p className="text-base font-semibold text-slate-900">
-                          <span className="font-mono-nums ml-2 text-sky-700">
+                          <span className={`font-mono-nums ${isEn ? 'mr-2' : 'ml-2'} text-sky-700`}>
                             {index + 1}.
                           </span>
                           {q.prompt}
                         </p>
                         <span className="text-xs text-slate-500 whitespace-nowrap shrink-0 font-mono-nums">
-                          {q.points} درجات · {q.type === 'mcq' ? 'اختيار من متعدد' : 'إجابة نصية'}
+                          {q.points} {tr('درجات', 'pts')} ·{' '}
+                          {q.type === 'mcq'
+                            ? tr('اختيار من متعدد', 'Multiple Choice')
+                            : tr('إجابة نصية', 'Short Essay')}
                         </span>
                       </div>
 
@@ -364,11 +388,17 @@ export function ExamsAssignmentsPortal({
                                 [q.id]: { ...current, textAnswer: e.target.value },
                               }))
                             }
-                            placeholder="اكتب إجابتك العلمية بوضوح مع ذكر المفاهيم الأساسية..."
+                            placeholder={tr(
+                              'اكتب إجابتك العلمية بوضوح مع ذكر المفاهيم الأساسية...',
+                              'Write your answer clearly including the key concepts...',
+                            )}
                             className="w-full p-3.5 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-sky-600"
                           />
                           <p className="text-xs text-slate-500">
-                            يُصحح هذا السؤال إلكترونياً عبر مطابقة المفاهيم العلمية، ويخضع لمراجعة المعلم.
+                            {tr(
+                              'يُصحح هذا السؤال إلكترونياً عبر مطابقة المفاهيم العلمية، ويخضع لمراجعة المعلم.',
+                              'Auto-graded by matching key concepts and eligible for teacher review.',
+                            )}
                           </p>
                         </div>
                       )}
@@ -384,7 +414,9 @@ export function ExamsAssignmentsPortal({
                   className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
                 >
                   <Send className="w-4 h-4" />
-                  {submittingExam ? 'جاري التصحيح والحفظ...' : 'اعتماد الإجابات والتصحيح الإلكتروني'}
+                  {submittingExam
+                    ? tr('جاري التصحيح والحفظ...', 'Grading & Saving...')
+                    : tr('اعتماد الإجابات والتصحيح الإلكتروني', 'Submit & Auto-Grade')}
                 </button>
               </div>
             </form>
@@ -396,14 +428,14 @@ export function ExamsAssignmentsPortal({
               <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div>
                   <p className="text-xs text-emerald-700 font-semibold">
-                    نتيجة التصحيح الإلكتروني الفوري
+                    {tr('نتيجة التصحيح الإلكتروني الفوري', 'Instant Auto-Grading Result')}
                   </p>
                   <h3 className="text-xl font-bold text-slate-900 mt-1 font-display">
                     {latestResult.examTitle}
                   </h3>
                 </div>
-                <div className="text-left">
-                  <p className="text-xs text-slate-500">الدرجة المحققة</p>
+                <div className={isEn ? 'text-right' : 'text-left'}>
+                  <p className="text-xs text-slate-500">{tr('الدرجة المحققة', 'Score Achieved')}</p>
                   <p className="text-2xl font-bold text-emerald-700 font-mono-nums">
                     {latestResult.finalScore} / {latestResult.totalPoints}
                   </p>
@@ -418,7 +450,9 @@ export function ExamsAssignmentsPortal({
                   >
                     <div className="flex items-center justify-between gap-4">
                       <p className="text-sm font-semibold text-slate-900">
-                        <span className="font-mono-nums ml-1.5">{idx + 1}.</span>
+                        <span className={`font-mono-nums ${isEn ? 'mr-1.5' : 'ml-1.5'}`}>
+                          {idx + 1}.
+                        </span>
                         {ans.prompt}
                       </p>
                       <span className="inline-flex items-center gap-1 text-xs font-semibold font-mono-nums whitespace-nowrap shrink-0">
@@ -432,10 +466,14 @@ export function ExamsAssignmentsPortal({
                     </div>
                     {ans.questionType === 'text' && (
                       <div className="text-xs text-slate-600 space-y-1">
-                        <p>إجابتك: {ans.textAnswer || 'لم يتم إدخال نص'}</p>
+                        <p>
+                          {tr('إجابتك:', 'Your answer:')}{' '}
+                          {ans.textAnswer || tr('لم يتم إدخال نص', 'No answer entered')}
+                        </p>
                         {ans.matchedKeywords.length > 0 && (
                           <p className="text-emerald-700">
-                            المفاهيم المطابقة آلياً: {ans.matchedKeywords.join(' · ')}
+                            {tr('المفاهيم المطابقة آلياً:', 'Matched keywords:')}{' '}
+                            {ans.matchedKeywords.join(' · ')}
                           </p>
                         )}
                       </div>
@@ -456,27 +494,43 @@ export function ExamsAssignmentsPortal({
                 >
                   <div className="space-y-2">
                     <p className="text-xs text-slate-500">
-                      {STAGE_LABELS[exam.stage]} · {exam.subject} ·{' '}
-                      <span className="font-mono-nums">{exam.durationMinutes} دقيقة</span>
+                      {stageLabel(exam.stage)} · {exam.subject} ·{' '}
+                      <span className="font-mono-nums">
+                        {exam.durationMinutes} {tr('دقيقة', 'min')}
+                      </span>
                     </p>
                     <h3 className="text-lg font-bold text-slate-900 font-display">{exam.title}</h3>
                     <p className="text-sm text-slate-600">
-                      يتضمن{' '}
-                      <span className="font-mono-nums font-medium">{exam.questions.length}</span>{' '}
-                      أسئلة (خيارات متعددة وإجابات نصية) بإجمالي{' '}
-                      <span className="font-mono-nums font-medium">{exam.totalPoints}</span> درجة.
+                      {isEn ? (
+                        <>
+                          Includes{' '}
+                          <span className="font-mono-nums font-medium">{exam.questions.length}</span>{' '}
+                          questions (MCQ &amp; essay) worth{' '}
+                          <span className="font-mono-nums font-medium">{exam.totalPoints}</span>{' '}
+                          points total.
+                        </>
+                      ) : (
+                        <>
+                          يتضمن{' '}
+                          <span className="font-mono-nums font-medium">{exam.questions.length}</span>{' '}
+                          أسئلة (خيارات متعددة وإجابات نصية) بإجمالي{' '}
+                          <span className="font-mono-nums font-medium">{exam.totalPoints}</span> درجة.
+                        </>
+                      )}
                     </p>
                   </div>
 
                   <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-                    <span className="text-xs text-slate-500">إعداد: {exam.teacherName}</span>
+                    <span className="text-xs text-slate-500">
+                      {tr('إعداد:', 'By:')} {exam.teacherName}
+                    </span>
                     <button
                       type="button"
                       onClick={() => startExam(exam)}
                       className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors whitespace-nowrap shrink-0"
                     >
                       <ClipboardCheck className="w-4 h-4" />
-                      بدء الامتحان
+                      {tr('بدء الامتحان', 'Start Exam')}
                     </button>
                   </div>
                 </div>
@@ -488,17 +542,17 @@ export function ExamsAssignmentsPortal({
           {examSubmissions.length > 0 && (
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
               <h3 className="text-lg font-bold text-slate-900 font-display">
-                سجل نتائج الامتحانات الإلكترونية
+                {tr('سجل نتائج الامتحانات الإلكترونية', 'Online Exam Results History')}
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-right">
+                <table className={`w-full text-sm ${isEn ? 'text-left' : 'text-right'}`}>
                   <thead className="border-b border-slate-200 text-xs text-slate-500">
                     <tr>
-                      <th className="py-3 font-medium">الامتحان</th>
-                      <th className="py-3 font-medium">الطالب</th>
-                      <th className="py-3 font-medium">الحالة</th>
-                      <th className="py-3 font-medium">التصحيح الآلي</th>
-                      <th className="py-3 font-medium">الدرجة المعتمدة</th>
+                      <th className="py-3 font-medium">{tr('الامتحان', 'Exam')}</th>
+                      <th className="py-3 font-medium">{tr('الطالب', 'Student')}</th>
+                      <th className="py-3 font-medium">{tr('الحالة', 'Status')}</th>
+                      <th className="py-3 font-medium">{tr('التصحيح الآلي', 'Auto Score')}</th>
+                      <th className="py-3 font-medium">{tr('الدرجة المعتمدة', 'Final Score')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -511,9 +565,13 @@ export function ExamsAssignmentsPortal({
                         <td className="py-3 text-slate-700">{sub.studentName}</td>
                         <td className="py-3 text-xs">
                           {sub.status === 'reviewed' ? (
-                            <span className="text-emerald-700 font-medium">معتمد من المعلم</span>
+                            <span className="text-emerald-700 font-medium">
+                              {tr('معتمد من المعلم', 'Teacher Approved')}
+                            </span>
                           ) : (
-                            <span className="text-sky-700 font-medium">تصحيح إلكتروني فوري</span>
+                            <span className="text-sky-700 font-medium">
+                              {tr('تصحيح إلكتروني فوري', 'Auto-Graded')}
+                            </span>
                           )}
                         </td>
                         <td className="py-3 font-mono-nums text-slate-700">
@@ -545,23 +603,25 @@ export function ExamsAssignmentsPortal({
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                     <span>
-                      {STAGE_LABELS[asg.stage]} · {asg.subject}
+                      {stageLabel(asg.stage)} · {asg.subject}
                     </span>
                     <span className="font-mono-nums">
-                      التسليم: {asg.dueDate} · {asg.maxScore} درجة
+                      {tr('التسليم:', 'Due:')} {asg.dueDate} · {asg.maxScore} {tr('درجة', 'pts')}
                     </span>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900 font-display">{asg.title}</h3>
                   <p className="text-sm text-slate-600 leading-relaxed">{asg.instructions}</p>
                   <div className="pt-3 flex items-center justify-between">
-                    <span className="text-xs text-slate-500">المعلم: {asg.teacherName}</span>
+                    <span className="text-xs text-slate-500">
+                      {tr('المعلم:', 'Teacher:')} {asg.teacherName}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setSelectedAssignment(asg)}
                       className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
                     >
                       <FileCheck2 className="w-4 h-4" />
-                      تسليم الحل
+                      {tr('تسليم الحل', 'Submit Answer')}
                     </button>
                   </div>
                 </div>
@@ -577,8 +637,8 @@ export function ExamsAssignmentsPortal({
             >
               <h3 className="text-lg font-bold text-slate-900 font-display">
                 {selectedAssignment
-                  ? `تسليم: ${selectedAssignment.title}`
-                  : 'اختر واجباً لتسليم الحل'}
+                  ? tr(`تسليم: ${selectedAssignment.title}`, `Submit: ${selectedAssignment.title}`)
+                  : tr('اختر واجباً لتسليم الحل', 'Select an assignment to submit')}
               </h3>
               <textarea
                 rows={5}
@@ -586,30 +646,36 @@ export function ExamsAssignmentsPortal({
                 disabled={!selectedAssignment}
                 value={answerText}
                 onChange={(e) => setAnswerText(e.target.value)}
-                placeholder="اكتب حل الواجب أو ملخص الخطوات..."
+                placeholder={tr('اكتب حل الواجب أو ملخص الخطوات...', 'Write your solution or key steps...')}
                 className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-sky-600 disabled:opacity-50"
               />
               <input
                 type="url"
+                dir="ltr"
                 disabled={!selectedAssignment}
                 value={attachmentUrl}
                 onChange={(e) => setAttachmentUrl(e.target.value)}
-                placeholder="رابط ملف مرفق أو مستند (اختياري)"
-                className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-sky-600 disabled:opacity-50"
+                placeholder={tr(
+                  'رابط ملف مرفق أو مستند (اختياري)',
+                  'Attachment or document URL (optional)',
+                )}
+                className={`w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-sky-600 disabled:opacity-50 ${isEn ? 'text-left' : 'text-right'}`}
               />
               <button
                 type="submit"
                 disabled={!selectedAssignment || submittingAsg}
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-50"
               >
-                {submittingAsg ? 'جاري الرفع...' : 'إرسال الواجب للمعلم'}
+                {submittingAsg
+                  ? tr('جاري الرفع...', 'Submitting...')
+                  : tr('إرسال الواجب للمعلم', 'Send Assignment to Teacher')}
               </button>
             </form>
 
             {assignmentSubmissions.length > 0 && (
               <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
                 <h4 className="text-base font-bold text-slate-900 font-display">
-                  الواجبات المسلمة
+                  {tr('الواجبات المسلمة', 'Submitted Assignments')}
                 </h4>
                 <div className="divide-y divide-slate-100">
                   {assignmentSubmissions.map((sub) => (
@@ -619,11 +685,13 @@ export function ExamsAssignmentsPortal({
                         <span className="font-mono-nums text-xs font-semibold text-sky-700">
                           {sub.status === 'graded'
                             ? `${sub.score} / ${sub.maxScore}`
-                            : 'قيد المراجعة'}
+                            : tr('قيد المراجعة', 'Pending Review')}
                         </span>
                       </div>
                       {sub.feedback && (
-                        <p className="text-xs text-emerald-700">ملاحظة المعلم: {sub.feedback}</p>
+                        <p className="text-xs text-emerald-700">
+                          {tr('ملاحظة المعلم:', 'Teacher feedback:')} {sub.feedback}
+                        </p>
                       )}
                     </div>
                   ))}

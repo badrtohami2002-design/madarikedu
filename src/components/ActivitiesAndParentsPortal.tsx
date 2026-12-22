@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { Award, Link2, Printer, Sparkles, Upload, UserCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import { PLATFORM_IMAGES } from '../lib/seedCurriculum';
 import { matchesStudentGrade, saveLocalStudentActivity } from '../lib/studentAuth';
@@ -22,11 +23,9 @@ import {
   AcademicStage,
   ActivityCategory,
   AssignmentSubmission,
-  BEHAVIOR_LABELS,
   ExamSubmission,
   FinanceRecord,
   ParentLink,
-  STAGE_LABELS,
   StageFilter,
   StudentActivity,
   StudentEvaluation,
@@ -64,6 +63,7 @@ export function ActivitiesAndParentsPortal({
   onOpenLogin,
 }: ActivitiesAndParentsPortalProps) {
   const { user, profile, studentSession, isAdmin, signInWithGoogle } = useAuth();
+  const { isEn, tr, stageLabel, activityCategoryLabel, behaviorLabel, gradeLabel } = useLanguage();
   const canFeature = isAdmin || profile?.role === 'teacher';
   const hasStudentAccess = Boolean((user && profile) || studentSession);
 
@@ -148,7 +148,12 @@ export function ActivitiesAndParentsPortal({
       setActTitle('');
       setActDesc('');
       setActMediaNote('');
-      setFeedbackMsg('تم رفع نشاطك وإضافته إلى ساحة الإبداعات الطلابية بنجاح.');
+      setFeedbackMsg(
+        tr(
+          'تم رفع نشاطك وإضافته إلى ساحة الإبداعات الطلابية بنجاح.',
+          'Your activity has been uploaded to the student showcase successfully.',
+        ),
+      );
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, 'student_activities');
     } finally {
@@ -161,7 +166,10 @@ export function ActivitiesAndParentsPortal({
     try {
       await updateDoc(doc(db, 'student_activities', act.id), {
         status: 'featured',
-        teacherComment: 'نشاط طلابي متميز ومعتمد في لوحة الشرف',
+        teacherComment: tr(
+          'نشاط طلابي متميز ومعتمد في لوحة الشرف',
+          'Distinguished student initiative approved for the honor board',
+        ),
         isPublished: true,
         updatedAt: serverTimestamp(),
       });
@@ -186,14 +194,19 @@ export function ActivitiesAndParentsPortal({
       await setDoc(doc(db, 'parent_links', linkId), {
         parentId: user.uid,
         studentId,
-        studentName: `طالب (${studentCode})`,
+        studentName: `${tr('طالب', 'Student')} (${studentCode})`,
         studentCode,
         relation: clampText(linkRelation, 40),
         createdAt: serverTimestamp(),
       });
       setLinkStudentUid('');
       setLinkStudentCode('');
-      setFeedbackMsg('تم ربط حساب ولي الأمر بسجل الطالب بنجاح.');
+      setFeedbackMsg(
+        tr(
+          'تم ربط حساب ولي الأمر بسجل الطالب بنجاح.',
+          'Parent account linked to student record successfully.',
+        ),
+      );
       await onRefresh();
     } catch (err) {
       handleFirestoreError(err, OperationType.CREATE, `parent_links/${linkId}`);
@@ -279,7 +292,7 @@ export function ActivitiesAndParentsPortal({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            الأنشطة الاجتماعية ورفع إبداع الطلاب ({visibleActivities.length})
+            {tr('الأنشطة الاجتماعية ورفع إبداع الطلاب', 'Student Activities & Showcase')} ({visibleActivities.length})
           </button>
           <button
             type="button"
@@ -290,13 +303,13 @@ export function ActivitiesAndParentsPortal({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            بوابة متابعة أولياء الأمور
+            {tr('بوابة متابعة أولياء الأمور', 'Parents Portal')}
           </button>
         </div>
 
         {(profile || studentSession) && (
           <p className="text-xs text-slate-600">
-            رمز الطالب الخاص بك:{' '}
+            {tr('رمز الطالب الخاص بك:', 'Your student code:')}{' '}
             <span className="font-mono-nums font-bold text-slate-900">
               {profile?.studentCode || studentSession?.studentCode}
             </span>
@@ -317,15 +330,18 @@ export function ActivitiesAndParentsPortal({
             <div className="aspect-[4/3] overflow-hidden bg-slate-100 relative">
               <img
                 src={PLATFORM_IMAGES.studentRobotics}
-                alt="الأنشطة الاجتماعية وإبداعات الطلاب"
+                alt={tr('الأنشطة الاجتماعية وإبداعات الطلاب', 'Student Activities and Showcase')}
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-900/20 to-transparent flex items-end p-5">
                 <div className="text-white space-y-1">
-                  <p className="text-xs text-slate-200">واجهة دخول الطالب</p>
+                  <p className="text-xs text-slate-200">{tr('واجهة دخول الطالب', 'Student Portal')}</p>
                   <h3 className="text-lg font-bold font-display">
-                    شارك مشروعك العلمي أو مبادرتك الاجتماعية
+                    {tr(
+                      'شارك مشروعك العلمي أو مبادرتك الاجتماعية',
+                      'Share Your Science Project or Community Initiative',
+                    )}
                   </h3>
                 </div>
               </div>
@@ -335,15 +351,17 @@ export function ActivitiesAndParentsPortal({
               {!hasStudentAccess ? (
                 <div className="space-y-3">
                   <p className="text-sm text-slate-600">
-                    يمكن لأي طالب تسجيل الدخول بكود الطالب وكلمة المرور لرفع مشاريعه وأنشطته
-                    المدرسية ليتم استعراضها وتكريمها من المعلمين.
+                    {tr(
+                      'يمكن لأي طالب تسجيل الدخول بكود الطالب وكلمة المرور لرفع مشاريعه وأنشطته المدرسية ليتم استعراضها وتكريمها من المعلمين.',
+                      'Sign in with your student code and password to publish your projects and activities for teacher review and recognition.',
+                    )}
                   </p>
                   <button
                     type="button"
                     onClick={() => (onOpenLogin ? onOpenLogin() : signInWithGoogle())}
                     className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
                   >
-                    دخول الطالب لرفع النشاط
+                    {tr('دخول الطالب لرفع النشاط', 'Student Sign-In to Upload')}
                   </button>
                 </div>
               ) : (
@@ -354,7 +372,7 @@ export function ActivitiesAndParentsPortal({
                     minLength={3}
                     value={actTitle}
                     onChange={(e) => setActTitle(e.target.value)}
-                    placeholder="عنوان النشاط أو المشروع الإبداعي"
+                    placeholder={tr('عنوان النشاط أو المشروع الإبداعي', 'Activity or project title')}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
 
@@ -366,7 +384,7 @@ export function ActivitiesAndParentsPortal({
                     >
                       {(Object.keys(ACTIVITY_CATEGORY_LABELS) as ActivityCategory[]).map((cat) => (
                         <option key={cat} value={cat}>
-                          {ACTIVITY_CATEGORY_LABELS[cat]}
+                          {activityCategoryLabel(cat)}
                         </option>
                       ))}
                     </select>
@@ -375,10 +393,10 @@ export function ActivitiesAndParentsPortal({
                       onChange={(e) => setActStage(e.target.value as AcademicStage)}
                       className="p-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg"
                     >
-                      <option value="primary">{STAGE_LABELS.primary}</option>
-                      <option value="middle">{STAGE_LABELS.middle}</option>
-                      <option value="high">{STAGE_LABELS.high}</option>
-                      <option value="university">{STAGE_LABELS.university}</option>
+                      <option value="primary">{stageLabel('primary')}</option>
+                      <option value="middle">{stageLabel('middle')}</option>
+                      <option value="high">{stageLabel('high')}</option>
+                      <option value="university">{stageLabel('university')}</option>
                     </select>
                   </div>
 
@@ -388,7 +406,10 @@ export function ActivitiesAndParentsPortal({
                     minLength={5}
                     value={actDesc}
                     onChange={(e) => setActDesc(e.target.value)}
-                    placeholder="صف فكرة النشاط وخطوات التنفيذ والأثر المجتمعي أو العلمي..."
+                    placeholder={tr(
+                      'صف فكرة النشاط وخطوات التنفيذ والأثر المجتمعي أو العلمي...',
+                      'Describe your idea, execution steps, and impact...',
+                    )}
                     className="w-full p-3 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
 
@@ -396,7 +417,10 @@ export function ActivitiesAndParentsPortal({
                     type="text"
                     value={actMediaNote}
                     onChange={(e) => setActMediaNote(e.target.value)}
-                    placeholder="وصف المرفق أو رابط العرض التقديمي (اختياري)"
+                    placeholder={tr(
+                      'وصف المرفق أو رابط العرض التقديمي (اختياري)',
+                      'Attachment note or presentation link (optional)',
+                    )}
                     className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
                   />
 
@@ -406,7 +430,9 @@ export function ActivitiesAndParentsPortal({
                     className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors disabled:opacity-60"
                   >
                     <Upload className="w-4 h-4" />
-                    {uploading ? 'جاري رفع النشاط...' : 'رفع ونشر النشاط الطلابي'}
+                    {uploading
+                      ? tr('جاري رفع النشاط...', 'Uploading...')
+                      : tr('رفع ونشر النشاط الطلابي', 'Publish Student Activity')}
                   </button>
                 </>
               )}
@@ -425,7 +451,7 @@ export function ActivitiesAndParentsPortal({
                     : 'bg-white text-slate-700 border-slate-200'
                 }`}
               >
-                كل الأنشطة
+                {tr('كل الأنشطة', 'All Activities')}
               </button>
               {(Object.keys(ACTIVITY_CATEGORY_LABELS) as ActivityCategory[]).map((cat) => (
                 <button
@@ -438,7 +464,7 @@ export function ActivitiesAndParentsPortal({
                       : 'bg-white text-slate-700 border-slate-200'
                   }`}
                 >
-                  {ACTIVITY_CATEGORY_LABELS[cat]}
+                  {activityCategoryLabel(cat)}
                 </button>
               ))}
             </div>
@@ -450,7 +476,7 @@ export function ActivitiesAndParentsPortal({
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   <span>
-                    {ACTIVITY_CATEGORY_LABELS[act.category]} · {STAGE_LABELS[act.stage]}
+                    {activityCategoryLabel(act.category)} · {stageLabel(act.stage)}
                   </span>
                   <span
                     className={
@@ -460,18 +486,24 @@ export function ActivitiesAndParentsPortal({
                     }
                   >
                     {act.status === 'featured' && <Award className="w-3.5 h-3.5" />}
-                    {act.status === 'featured' ? 'مبادرة مميزة ومعتمدة' : 'بانتظار الاعتماد'}
+                    {act.status === 'featured'
+                      ? tr('مبادرة مميزة ومعتمدة', 'Featured & Approved')
+                      : tr('بانتظار الاعتماد', 'Pending Review')}
                   </span>
                 </div>
 
                 <h4 className="text-lg font-bold text-slate-900 font-display">{act.title}</h4>
                 <p className="text-sm text-slate-700 leading-relaxed">{act.description}</p>
                 {act.mediaNote && (
-                  <p className="text-xs text-slate-500">المرفقات: {act.mediaNote}</p>
+                  <p className="text-xs text-slate-500">
+                    {tr('المرفقات:', 'Attachments:')} {act.mediaNote}
+                  </p>
                 )}
 
                 <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-slate-600">بواسطة: {act.studentName}</span>
+                  <span className="text-slate-600">
+                    {tr('بواسطة:', 'By:')} {act.studentName}
+                  </span>
                   {act.teacherComment ? (
                     <span className="text-sky-700">{act.teacherComment}</span>
                   ) : (
@@ -483,7 +515,7 @@ export function ActivitiesAndParentsPortal({
                         className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100"
                       >
                         <Sparkles className="w-3.5 h-3.5" />
-                        اعتماد وتمييز النشاط
+                        {tr('اعتماد وتمييز النشاط', 'Approve & Feature')}
                       </button>
                     )
                   )}
@@ -502,20 +534,26 @@ export function ActivitiesAndParentsPortal({
             >
               <div className="flex items-center gap-2 text-slate-900">
                 <Link2 className="w-5 h-5 text-sky-700" />
-                <h3 className="text-lg font-bold font-display">ربط ولي الأمر بالطالب</h3>
+                <h3 className="text-lg font-bold font-display">
+                  {tr('ربط ولي الأمر بالطالب', 'Link Parent to Student')}
+                </h3>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                أدخل معرف الطالب (UID) ورمز الطالب الآمن (Student Code) لمتابعة تقارير الأداء،
-                والامتحانات، وحالة سداد الرسوم الدراسية.
+                {tr(
+                  'أدخل معرف الطالب (UID) ورمز الطالب الآمن (Student Code) لمتابعة تقارير الأداء، والامتحانات، وحالة سداد الرسوم الدراسية.',
+                  'Enter the Student UID and Student Code to monitor academic reports, exams, and tuition payment status.',
+                )}
               </p>
 
               {user && profile && (
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
                   <p>
-                    معرف حسابك الحالي: <span className="font-mono-nums text-slate-900">{user.uid}</span>
+                    {tr('معرف حسابك الحالي:', 'Your account UID:')}{' '}
+                    <span className="font-mono-nums text-slate-900">{user.uid}</span>
                   </p>
                   <p>
-                    رمز الطالب: <span className="font-mono-nums text-slate-900">{profile.studentCode}</span>
+                    {tr('رمز الطالب:', 'Student code:')}{' '}
+                    <span className="font-mono-nums text-slate-900">{profile.studentCode}</span>
                   </p>
                 </div>
               )}
@@ -523,46 +561,48 @@ export function ActivitiesAndParentsPortal({
               <input
                 type="text"
                 required
+                dir="ltr"
                 value={linkStudentUid}
                 onChange={(e) => setLinkStudentUid(e.target.value)}
-                placeholder="معرف الطالب (UID)"
-                className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+                placeholder={tr('معرف الطالب (UID)', 'Student UID')}
+                className={`w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums ${isEn ? 'text-left' : 'text-right'}`}
               />
               <input
                 type="text"
                 required
+                dir="ltr"
                 value={linkStudentCode}
                 onChange={(e) => setLinkStudentCode(e.target.value)}
-                placeholder="رمز الطالب (مثال: AFQ-1001)"
-                className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums"
+                placeholder={tr('رمز الطالب (مثال: AFQ-1001)', 'Student Code (e.g. AFQ-1001)')}
+                className={`w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg font-mono-nums ${isEn ? 'text-left' : 'text-right'}`}
               />
               <input
                 type="text"
                 required
                 value={linkRelation}
                 onChange={(e) => setLinkRelation(e.target.value)}
-                placeholder="صلة القرابة (الأب / الأم / ولي الأمر)"
+                placeholder={tr('صلة القرابة (الأب / الأم / ولي الأمر)', 'Relationship (Father / Mother / Guardian)')}
                 className="w-full p-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg"
               />
               <button
                 type="submit"
                 className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors"
               >
-                ربط سجل الطالب
+                {tr('ربط سجل الطالب', 'Link Student Record')}
               </button>
             </form>
 
             {parentLinks.length > 0 && (
               <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
                 <h4 className="text-sm font-bold text-slate-900 font-display">
-                  الأبناء المرتبطون بالحساب
+                  {tr('الأبناء المرتبطون بالحساب', 'Linked Children')}
                 </h4>
                 {parentLinks.map((lnk) => (
                   <button
                     key={lnk.id}
                     type="button"
                     onClick={() => loadChildRecords(lnk.studentId)}
-                    className={`w-full text-right p-3 rounded-lg border text-xs flex items-center justify-between ${
+                    className={`w-full ${isEn ? 'text-left' : 'text-right'} p-3 rounded-lg border text-xs flex items-center justify-between ${
                       selectedChildId === lnk.studentId
                         ? 'bg-sky-50 border-sky-600 text-slate-900'
                         : 'bg-slate-50 border-slate-200 text-slate-700'
@@ -584,7 +624,7 @@ export function ActivitiesAndParentsPortal({
             <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-lg font-bold text-slate-900 font-display">
-                  التقييمات الأكاديمية والسلوكية والحضور
+                  {tr('التقييمات الأكاديمية والسلوكية والحضور', 'Academic, Behavior & Attendance Evaluations')}
                 </h3>
                 {selectedChildId && (
                   <button
@@ -598,14 +638,14 @@ export function ActivitiesAndParentsPortal({
                     }}
                     className="text-xs text-sky-700 hover:underline"
                   >
-                    العودة إلى سجلي المباشر
+                    {tr('العودة إلى سجلي المباشر', 'Back to my record')}
                   </button>
                 )}
               </div>
 
               {activeEvaluations.length === 0 ? (
                 <p className="text-sm text-slate-500">
-                  لا توجد تقارير تقييم مسجلة بعد لهذا الطالب.
+                  {tr('لا توجد تقارير تقييم مسجلة بعد لهذا الطالب.', 'No evaluation reports recorded yet.')}
                 </p>
               ) : (
                 <div className="space-y-4">
@@ -616,27 +656,29 @@ export function ActivitiesAndParentsPortal({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                         <span>
-                          {ev.periodLabel} · {ev.subject} · {STAGE_LABELS[ev.stage]}
+                          {ev.periodLabel} · {ev.subject} · {stageLabel(ev.stage)}
                         </span>
-                        <span>المعلم: {ev.teacherName}</span>
+                        <span>
+                          {tr('المعلم:', 'Teacher:')} {ev.teacherName}
+                        </span>
                       </div>
                       <div className="grid grid-cols-3 gap-4 pt-1">
                         <div>
-                          <p className="text-xs text-slate-500">التحصيل الأكاديمي</p>
+                          <p className="text-xs text-slate-500">{tr('التحصيل الأكاديمي', 'Academic Score')}</p>
                           <p className="text-xl font-bold text-slate-900 font-mono-nums">
                             {ev.academicScore}%
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-slate-500">نسبة الحضور</p>
+                          <p className="text-xs text-slate-500">{tr('نسبة الحضور', 'Attendance')}</p>
                           <p className="text-xl font-bold text-emerald-700 font-mono-nums">
                             {ev.attendanceRate}%
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-slate-500">السلوك والانضباط</p>
+                          <p className="text-xs text-slate-500">{tr('السلوك والانضباط', 'Behavior')}</p>
                           <p className="text-sm font-semibold text-slate-900 mt-1">
-                            {BEHAVIOR_LABELS[ev.behaviorRating]}
+                            {behaviorLabel(ev.behaviorRating)}
                           </p>
                         </div>
                       </div>
@@ -652,10 +694,12 @@ export function ActivitiesAndParentsPortal({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-3">
                 <h4 className="text-base font-bold text-slate-900 font-display">
-                  نتائج الاختبارات والواجبات
+                  {tr('نتائج الاختبارات والواجبات', 'Exam & Assignment Results')}
                 </h4>
                 {activeExams.length === 0 && assignmentSubmissions.length === 0 ? (
-                  <p className="text-xs text-slate-500">لا توجد درجات مرصودة بعد.</p>
+                  <p className="text-xs text-slate-500">
+                    {tr('لا توجد درجات مرصودة بعد.', 'No scores recorded yet.')}
+                  </p>
                 ) : (
                   <div className="divide-y divide-slate-100 text-sm">
                     {activeExams.map((ex) => (
@@ -673,7 +717,7 @@ export function ActivitiesAndParentsPortal({
               <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <h4 className="text-base font-bold text-slate-900 font-display">
-                    كشف حساب الرسوم والترحيل والأقساط
+                    {tr('كشف حساب الرسوم والترحيل والأقساط', 'Tuition, Transport & Installments')}
                   </h4>
                   {(activePlan || activeTuition.length > 0) && (
                     <button
@@ -682,7 +726,7 @@ export function ActivitiesAndParentsPortal({
                       className="print:hidden inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg hover:bg-slate-200"
                     >
                       <Printer className="w-3.5 h-3.5" />
-                      طباعة الكشف
+                      {tr('طباعة الكشف', 'Print Statement')}
                     </button>
                   )}
                 </div>
@@ -690,24 +734,30 @@ export function ActivitiesAndParentsPortal({
                 {activePlan && (
                   <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-2">
                     <p className="font-semibold text-slate-800">
-                      {STAGE_LABELS[activePlan.stage]} · {activePlan.gradeLevel} (
+                      {stageLabel(activePlan.stage)} · {gradeLabel(activePlan.gradeLevel)} (
                       <span className="font-mono-nums">{activePlan.academicYear}</span>)
                     </p>
                     <div className="grid grid-cols-2 gap-2 font-mono-nums text-slate-700">
-                      <span>الدراسة: {activePlan.tuitionFee.toLocaleString()}</span>
-                      <span>الترحيل: {activePlan.transportFee.toLocaleString()}</span>
+                      <span>
+                        {tr('الدراسة:', 'Tuition:')} {activePlan.tuitionFee.toLocaleString()}
+                      </span>
+                      <span>
+                        {tr('الترحيل:', 'Transport:')} {activePlan.transportFee.toLocaleString()}
+                      </span>
                       <span className="text-emerald-700 font-semibold">
-                        المسدد: {paidTuitionTotal.toLocaleString()} {activePlan.currency}
+                        {tr('المسدد:', 'Paid:')} {paidTuitionTotal.toLocaleString()} {activePlan.currency}
                       </span>
                       <span className="text-amber-800 font-semibold">
-                        المتبقي: {remainingTuitionBalance.toLocaleString()} {activePlan.currency}
+                        {tr('المتبقي:', 'Remaining:')} {remainingTuitionBalance.toLocaleString()} {activePlan.currency}
                       </span>
                     </div>
                   </div>
                 )}
 
                 {activeTuition.length === 0 ? (
-                  <p className="text-xs text-slate-500">لا توجد قيود رسوم مسجلة لهذا الحساب.</p>
+                  <p className="text-xs text-slate-500">
+                    {tr('لا توجد قيود رسوم مسجلة لهذا الحساب.', 'No fee records found for this account.')}
+                  </p>
                 ) : (
                   <div className="divide-y divide-slate-100 text-sm">
                     {activeTuition.map((rec) => (
@@ -715,11 +765,11 @@ export function ActivitiesAndParentsPortal({
                         <div>
                           <p className="text-slate-800 font-medium">{rec.title}</p>
                           <p className="text-xs text-slate-500 font-mono-nums">
-                            إيصال: {rec.receiptNumber}
-                            {rec.dueDate ? ` · استحقاق: ${rec.dueDate}` : ''}
+                            {tr('إيصال:', 'Receipt:')} {rec.receiptNumber}
+                            {rec.dueDate ? ` · ${tr('استحقاق:', 'Due:')} ${rec.dueDate}` : ''}
                           </p>
                         </div>
-                        <div className="text-left">
+                        <div className={isEn ? 'text-right' : 'text-left'}>
                           <p className="font-mono-nums font-bold text-slate-900">
                             {rec.amount.toLocaleString()} {rec.currency}
                           </p>
@@ -728,7 +778,7 @@ export function ActivitiesAndParentsPortal({
                               rec.status === 'paid' ? 'text-emerald-700' : 'text-amber-700'
                             }`}
                           >
-                            {rec.status === 'paid' ? 'مدفوعة' : 'مستحقة'}
+                            {rec.status === 'paid' ? tr('مدفوعة', 'Paid') : tr('مستحقة', 'Due')}
                           </p>
                         </div>
                       </div>
