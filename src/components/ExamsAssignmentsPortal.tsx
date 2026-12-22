@@ -4,13 +4,16 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Download,
   FileCheck2,
+  FileSpreadsheet,
   Send,
   XCircle,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { StudentDraftAnswer, gradeExamSubmission } from '../lib/examGrader';
+import { downloadExamCsvTemplate, exportExamToCsv } from '../lib/examTemplate';
 import { OperationType, clampText, db, handleFirestoreError } from '../lib/firebase';
 import {
   matchesStudentGrade,
@@ -20,17 +23,20 @@ import {
 import {
   Assignment,
   AssignmentSubmission,
+  Course,
   ExamSubmission,
   OnlineExam,
   StageFilter,
   VALIDATION_LIMITS,
 } from '../types/platform';
+import { ExamTemplatePanel } from './ExamTemplatePanel';
 
 interface ExamsAssignmentsPortalProps {
   exams: OnlineExam[];
   examSubmissions: ExamSubmission[];
   assignments: Assignment[];
   assignmentSubmissions: AssignmentSubmission[];
+  courses?: Course[];
   stageFilter: StageFilter;
   gradeFilter?: string;
   onRefresh: () => Promise<void>;
@@ -43,15 +49,18 @@ export function ExamsAssignmentsPortal({
   examSubmissions,
   assignments,
   assignmentSubmissions,
+  courses = [],
   stageFilter,
   gradeFilter = 'all',
   onRefresh,
   onLocalDataChanged,
   onOpenLogin,
 }: ExamsAssignmentsPortalProps) {
-  const { user, profile, studentSession, signInWithGoogle } = useAuth();
+  const { user, profile, studentSession, isAdmin, signInWithGoogle } = useAuth();
   const { isEn, tr, stageLabel } = useLanguage();
+  const canTeach = Boolean(user && profile && (isAdmin || profile.role === 'teacher'));
   const [subTab, setSubTab] = useState<'exams' | 'assignments'>('exams');
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [activeExam, setActiveExam] = useState<OnlineExam | null>(null);
   const [drafts, setDrafts] = useState<Record<string, StudentDraftAnswer>>({});
   const [secondsLeft, setSecondsLeft] = useState<number>(0);
@@ -274,13 +283,64 @@ export function ExamsAssignmentsPortal({
           </button>
         </div>
 
-        <p className="text-xs text-slate-500">
-          {tr(
-            'يدعم النظام الأسئلة الموضوعية (اختيار من متعدد) والأسئلة المقالية بالتصحيح الإلكتروني الفوري',
-            'Supports both multiple-choice and essay questions with instant electronic grading',
+        <div className="flex flex-wrap items-center gap-2.5">
+          {subTab === 'exams' && (
+            <>
+              <button
+                type="button"
+                onClick={() => downloadExamCsvTemplate(isEn)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                {tr('تحميل قالب الامتحان', 'Download Template')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (canTeach) {
+                    setTemplateOpen((v) => !v);
+                  } else if (onOpenLogin) {
+                    onOpenLogin();
+                  } else {
+                    signInWithGoogle();
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                  templateOpen
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-sky-700 text-white hover:bg-sky-800'
+                }`}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                {canTeach
+                  ? templateOpen
+                    ? tr('إغلاق قالب الرفع', 'Close Template')
+                    : tr('رفع نموذج امتحان', 'Upload Template')
+                  : tr('دخول المعلم لرفع نموذج', 'Teacher Login to Upload')}
+              </button>
+            </>
           )}
-        </p>
+          <p className="text-xs text-slate-500 hidden xl:block">
+            {tr(
+              'يدعم النظام الأسئلة الموضوعية والمقالية بالتصحيح الإلكتروني الفوري',
+              'Supports MCQ and essay questions with instant auto-grading',
+            )}
+          </p>
+        </div>
       </div>
+
+      {subTab === 'exams' && canTeach && templateOpen && (
+        <ExamTemplatePanel
+          courses={courses}
+          onRefresh={onRefresh}
+          onPublished={(title) => {
+            setFeedbackMsg(
+              tr(`تم رفع ونشر الامتحان «${title}» بنجاح.`, `Exam "${title}" uploaded and published.`),
+            );
+          }}
+          onClose={() => setTemplateOpen(false)}
+        />
+      )}
 
       {feedbackMsg && (
         <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-900 flex items-center gap-2">
@@ -520,18 +580,30 @@ export function ExamsAssignmentsPortal({
                     </p>
                   </div>
 
-                  <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
+                  <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs text-slate-500">
                       {tr('إعداد:', 'By:')} {exam.teacherName}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => startExam(exam)}
-                      className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <ClipboardCheck className="w-4 h-4" />
-                      {tr('بدء الامتحان', 'Start Exam')}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      {canTeach && (
+                        <button
+                          type="button"
+                          onClick={() => exportExamToCsv(exam)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg hover:bg-slate-200 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          {tr('تصدير CSV', 'Export CSV')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => startExam(exam)}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-sky-700 rounded-lg hover:bg-sky-800 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <ClipboardCheck className="w-4 h-4" />
+                        {tr('بدء الامتحان', 'Start Exam')}
+                      </button>
+                    </div>
                   </div>
                 </div>
               ))}

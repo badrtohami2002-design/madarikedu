@@ -22,6 +22,8 @@ import {
   UserProfile,
   VALIDATION_LIMITS,
 } from '../types/platform';
+import { ParsedExamTemplate } from '../lib/examTemplate';
+import { ExamTemplatePanel } from './ExamTemplatePanel';
 
 interface TeacherWorkspaceProps {
   courses?: Course[];
@@ -782,10 +784,52 @@ export function TeacherWorkspace({
       )}
 
       {tab === 'exam' && (
-        <form
-          onSubmit={handlePublishExam}
-          className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
-        >
+        <div className="space-y-6">
+          <ExamTemplatePanel
+            compact
+            courses={courses}
+            onRefresh={onRefresh}
+            onPublished={(title) =>
+              setStatusMsg(
+                tr(`تم رفع ونشر الامتحان «${title}» بنجاح.`, `Exam "${title}" published successfully.`),
+              )
+            }
+            onLoadIntoBuilder={(imported: ParsedExamTemplate) => {
+              setExamTitle(imported.title);
+              setExamSubject(imported.subject);
+              setExamStage(imported.stage);
+              setExamGrade(imported.gradeLevel || STAGE_GRADES[imported.stage][0]);
+              setExamYear(imported.academicYear || ACADEMIC_YEARS[0]);
+              setExamDuration(imported.durationMinutes);
+              setExamCourseId('');
+              setQuestions(
+                imported.questions.map((q, idx) => ({
+                  ...q,
+                  id: `q_${Date.now()}_${idx + 1}`,
+                  options:
+                    q.type === 'mcq'
+                      ? [
+                          q.options?.[0] || '',
+                          q.options?.[1] || '',
+                          q.options?.[2] || '',
+                          q.options?.[3] || '',
+                        ]
+                      : undefined,
+                })),
+              );
+              setStatusMsg(
+                tr(
+                  `تم تحميل ${imported.questions.length} أسئلة إلى محرر الامتحان للتعديل قبل النشر.`,
+                  `Loaded ${imported.questions.length} questions into the exam builder for editing.`,
+                ),
+              );
+            }}
+          />
+
+          <form
+            onSubmit={handlePublishExam}
+            className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+          >
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 className="text-lg font-bold text-slate-900 font-display">
@@ -1070,7 +1114,8 @@ export function TeacherWorkspace({
           >
             {tr('نشر الامتحان الإلكتروني', 'Publish Online Exam')}
           </button>
-        </form>
+          </form>
+        </div>
       )}
 
       {tab === 'grading' && (

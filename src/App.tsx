@@ -793,6 +793,7 @@ function PlatformShell() {
             examSubmissions={mergedExamSubmissions}
             assignments={assignments}
             assignmentSubmissions={mergedAssignmentSubmissions}
+            courses={courses}
             stageFilter={stageFilter}
             gradeFilter={gradeFilter}
             onRefresh={fetchAllData}
